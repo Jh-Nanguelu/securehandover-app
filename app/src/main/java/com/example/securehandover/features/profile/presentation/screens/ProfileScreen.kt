@@ -5,41 +5,46 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.securehandover.R
-import com.example.securehandover.core.components.badges.AppStatusTag
 import com.example.securehandover.core.components.headers.ScreenHeaderIndicator
 import com.example.securehandover.core.components.navigation.AppNavigationBar
 import com.example.securehandover.core.components.navigation.BottomNavItem
 import com.example.securehandover.core.components.scaffold.AppScaffold
 import com.example.securehandover.core.ui.theme.*
+import com.example.securehandover.features.auth.presentation.viewmodel.AuthViewModel
 
 @Composable
 fun ProfileScreen(
+    viewModel: AuthViewModel? = null,
     onBackClick: () -> Unit = {},
-    onEditProfileClick: () -> Unit = {},
-    onIdentitySecurityClick: () -> Unit = {},
-    onMyListingsClick: () -> Unit = {},
-    onDigitalCertificatesClick: () -> Unit = {},
-    onPaymentMethodsClick: () -> Unit = {},
-    onPrivacySettingsClick: () -> Unit = {},
-    onHelpCenterClick: () -> Unit = {},
     onLogoutClick: () -> Unit = {},
+    onVerifyIdentityClick: () -> Unit = {},
     onNavigateToRoute: (String) -> Unit = {}
 ) {
+    val userProfile = viewModel?.userProfile?.collectAsState()?.value
+
+    LaunchedEffect(viewModel) {
+        viewModel?.loadProfile()
+        viewModel?.loadIdentityStatus()
+    }
+
+    val identityStatus = viewModel?.identityStatus?.collectAsState()?.value
+    val isIdentityVerified = identityStatus?.first ?: (userProfile?.isIdentityVerified == true)
+    val verificationStatus = identityStatus?.second ?: "unsubmitted"
+
     val navItems = listOf(
         BottomNavItem(
             route = "explorar",
@@ -80,18 +85,18 @@ fun ProfileScreen(
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             // Header Indicator
             ScreenHeaderIndicator(
-                stepTitle = "13 / Perfil",
-                showRoleBadge = false
+                stepTitle = "01 / MI PERFIL",
+                roleText = "Usuario"
             )
 
-            // Title & Subtitle
+            // Headline Title & Subtitle
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "La confianza tiene nombre.",
+                    text = "Tu identidad y reputación.",
                     fontSize = 26.sp,
                     fontWeight = FontWeight.Bold,
                     color = PrimaryText,
@@ -99,7 +104,7 @@ fun ProfileScreen(
                 )
 
                 Text(
-                    text = "Administra tu identidad, tus artículos y la seguridad de tu cuenta.",
+                    text = "Gestiona tus datos personales, verificación de identidad y preferencias.",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Normal,
                     color = SecondaryText,
@@ -110,7 +115,7 @@ fun ProfileScreen(
             // User Info Card
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = SurfaceColor),
                 border = BorderStroke(1.dp, BorderColor),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
@@ -118,223 +123,225 @@ fun ProfileScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Text(
-                        text = "Diego M.",
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = PrimaryText
-                    )
-
-                    Text(
-                        text = "Roma Norte, CDMX",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = SecondaryText
-                    )
-
-                    AppStatusTag(
-                        text = "Identidad verificada",
-                        iconPainter = painterResource(id = R.drawable.ic_badge_check),
-                        containerColor = ExitColor,
-                        contentColor = ActionGreen,
-                        cornerRadius = 8.dp
-                    )
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    OutlinedButton(
-                        onClick = onEditProfileClick,
+                    // Avatar Circle
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(44.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, BorderColor),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = SurfaceColor,
-                            contentColor = PrimaryText
-                        )
+                            .size(72.dp)
+                            .clip(CircleShape)
+                            .background(ExitColor),
+                        contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Editar perfil",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-            }
-
-            // Reputation Card
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(TrustGreen)
-                    .padding(18.dp)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = "Tu reputación se construye.",
-                            fontSize = 15.sp,
+                            text = userProfile?.displayName?.take(2)?.uppercase() ?: "US",
+                            fontSize = 24.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-
-                        Text(
-                            text = "Sin calificaciones todavía",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White
-                        )
-
-                        Text(
-                            text = "Al finalizar tu primera entrega, podrás recibir y dar una calificación.",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = TextOnboarding,
-                            lineHeight = 16.sp
+                            color = ActionGreen
                         )
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "1",
-                                fontSize = 26.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                            Text(
-                                text = "Traspaso activo",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = TextOnboarding
-                            )
-                        }
+                        Text(
+                            text = userProfile?.displayName ?: "Usuario",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = PrimaryText
+                        )
 
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "0",
-                                fontSize = 26.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
+                        Text(
+                            text = userProfile?.email.orEmpty(),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = SecondaryText
+                        )
+                    }
+
+                    // Verification Badge
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(ExitColor)
+                            .clickable {
+                                if (isIdentityVerified || verificationStatus == "in_review") {
+                                    onNavigateToRoute("identity_security")
+                                } else {
+                                    onVerifyIdentityClick()
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_shield_check),
+                                contentDescription = null,
+                                tint = ActionGreen,
+                                modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = "Entregas certificadas",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = TextOnboarding
+                                text = when {
+                                    isIdentityVerified -> "Identidad verificada"
+                                    verificationStatus == "in_review" -> "Identidad en revisión"
+                                    else -> "Identidad pendiente · Verificar INE/Selfie"
+                                },
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = ActionGreen
                             )
                         }
                     }
                 }
             }
 
-            // Menu Items Card
+            // Reputation & Stats Grid Card
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = Resume)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceAround
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "${userProfile?.reputationScore?.let { "%.1f".format(it) } ?: "0.0"} ★",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = ActionGreen
+                        )
+                        Text(
+                            text = "Reputación",
+                            fontSize = 11.sp,
+                            color = SecondaryText
+                        )
+                    }
+
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "${(userProfile?.activeHandoversCount ?: 0) + (userProfile?.certifiedHandoversCount ?: 0)}",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = PrimaryText
+                        )
+                        Text(
+                            text = "Traspasos",
+                            fontSize = 11.sp,
+                            color = SecondaryText
+                        )
+                    }
+
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "${userProfile?.certifiedHandoversCount ?: 0}",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = PrimaryText
+                        )
+                        Text(
+                            text = "Certificados",
+                            fontSize = 11.sp,
+                            color = SecondaryText
+                        )
+                    }
+                }
+            }
+
+            // Options List
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = SurfaceColor),
                 border = BorderStroke(1.dp, BorderColor),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    ProfileMenuItem(
-                        icon = painterResource(id = R.drawable.ic_shield_check),
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(0.dp)
+                ) {
+
+                    ProfileOptionItem(
+                        iconRes = R.drawable.ic_shield_check,
                         title = "Identidad y seguridad",
-                        subtitle = "Identidad verificada · revisar los datos",
-                        onClick = onIdentitySecurityClick
+                        subtitle = "Estado de verificación y privacidad",
+                        onClick = { onNavigateToRoute("identity_security") }
                     )
-                    HorizontalDivider(color = BorderColor, thickness = 0.8.dp)
-                    ProfileMenuItem(
-                        icon = painterResource(id = R.drawable.ic_plus_circle),
-                        title = "Mis publicaciones",
-                        subtitle = "Administra anuncios y borradores",
-                        onClick = onMyListingsClick
+
+                    HorizontalDivider(thickness = 1.dp, color = BorderColor)
+
+                    ProfileOptionItem(
+                        iconRes = R.drawable.ic_plus_circle,
+                        title = "Mis Publicaciones",
+                        subtitle = "Anuncios activos y borradores",
+                        onClick = { onNavigateToRoute("mis_publicaciones") }
                     )
-                    HorizontalDivider(color = BorderColor, thickness = 0.8.dp)
-                    ProfileMenuItem(
-                        icon = painterResource(id = R.drawable.ic_id_card),
+
+                    HorizontalDivider(thickness = 1.dp, color = BorderColor)
+
+                    ProfileOptionItem(
+                        iconRes = R.drawable.ic_id_card,
                         title = "Mis actas digitales",
-                        subtitle = "Documentos de tus entregas certificadas",
-                        onClick = onDigitalCertificatesClick
+                        subtitle = "Documentos de tus traspasos",
+                        onClick = { onNavigateToRoute("digital_certificates") }
                     )
-                    HorizontalDivider(color = BorderColor, thickness = 0.8.dp)
-                    ProfileMenuItem(
-                        icon = painterResource(id = R.drawable.ic_lock_keyhole),
+
+                    HorizontalDivider(thickness = 1.dp, color = BorderColor)
+
+                    ProfileOptionItem(
+                        iconRes = R.drawable.ic_lock_keyhole,
                         title = "Métodos de pago",
-                        subtitle = "Débito terminación 2048",
-                        onClick = onPaymentMethodsClick
+                        subtitle = "Métodos guardados",
+                        onClick = { onNavigateToRoute("payment_methods") }
                     )
+
+                    HorizontalDivider(thickness = 1.dp, color = BorderColor)
+
                 }
             }
 
-            // Secondary Action Buttons
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(
-                    onClick = onPrivacySettingsClick,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, BorderColor),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = SurfaceColor,
-                        contentColor = PrimaryText
-                    )
+            // Logout Button
+            OutlinedButton(
+                onClick = {
+                    if (viewModel != null) {
+                        viewModel.logout(onLogoutClick)
+                    } else {
+                        onLogoutClick()
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, RiskText.copy(alpha = 0.4f)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = RiskText)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
                 ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_flag),
+                        contentDescription = null,
+                        tint = RiskText,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Privacidad y notificaciones",
-                        fontSize = 13.sp,
+                        text = "Cerrar sesión",
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
-
-                OutlinedButton(
-                    onClick = onHelpCenterClick,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, BorderColor),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = SurfaceColor,
-                        contentColor = PrimaryText
-                    )
-                ) {
-                    Text(
-                        text = "Centro de ayuda",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-
-                Text(
-                    text = "Cerrar sesión",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = RiskText,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onLogoutClick() }
-                        .padding(vertical = 6.dp)
-                )
-
-                Text(
-                    text = "Perfil y datos ficticios · SecureHandover",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = SecondaryText,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
             }
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -343,8 +350,8 @@ fun ProfileScreen(
 }
 
 @Composable
-private fun ProfileMenuItem(
-    icon: Painter,
+private fun ProfileOptionItem(
+    iconRes: Int,
     title: String,
     subtitle: String,
     onClick: () -> Unit
@@ -358,16 +365,24 @@ private fun ProfileMenuItem(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
-            modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.weight(1f)
         ) {
-            Icon(
-                painter = icon,
-                contentDescription = null,
-                tint = ActionGreen,
-                modifier = Modifier.size(22.dp)
-            )
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(ExitColor),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(id = iconRes),
+                    contentDescription = null,
+                    tint = ActionGreen,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
 
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
@@ -376,7 +391,6 @@ private fun ProfileMenuItem(
                     fontWeight = FontWeight.SemiBold,
                     color = PrimaryText
                 )
-
                 Text(
                     text = subtitle,
                     fontSize = 11.sp,
@@ -390,7 +404,7 @@ private fun ProfileMenuItem(
             painter = painterResource(id = R.drawable.ic_arrow_rigth),
             contentDescription = null,
             tint = SecondaryText,
-            modifier = Modifier.size(16.dp)
+            modifier = Modifier.size(14.dp)
         )
     }
 }

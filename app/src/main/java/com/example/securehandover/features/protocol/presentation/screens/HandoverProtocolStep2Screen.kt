@@ -9,6 +9,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.example.securehandover.R
+import com.example.securehandover.core.components.bars.GlobalBottomActionBar
+import com.example.securehandover.core.components.headers.ScreenHeaderIndicator
+import com.example.securehandover.core.components.scaffold.AppScaffold
+import com.example.securehandover.core.ui.theme.*
+import com.example.securehandover.features.handovers.presentation.viewmodel.HandoverViewModel
+import com.example.securehandover.features.identity.presentation.components.SelfiePreviewCard
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -18,19 +27,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.securehandover.R
-import com.example.securehandover.core.components.bars.GlobalBottomActionBar
-import com.example.securehandover.core.components.headers.ScreenHeaderIndicator
-import com.example.securehandover.core.components.scaffold.AppScaffold
-import com.example.securehandover.core.ui.theme.*
-import com.example.securehandover.features.identity.presentation.components.SelfiePreviewCard
 
 @Composable
 fun HandoverProtocolStep2Screen(
+    handoverId: String,
+    viewModel: HandoverViewModel = hiltViewModel(),
     onBackClick: () -> Unit = {},
     onContinueClick: () -> Unit = {},
     onReportFreezeClick: () -> Unit = {}
 ) {
+    val isLoading by viewModel.isLoading.collectAsState()
+    val error by viewModel.error.collectAsState()
+
     AppScaffold(
         showBackButton = true,
         onBackClick = onBackClick,
@@ -41,9 +49,9 @@ fun HandoverProtocolStep2Screen(
                     .background(SurfaceColor)
             ) {
                 GlobalBottomActionBar(
-                    infoText = "Paso 2 de 4: Biometría del vendedor para autorizar la liberación.",
-                    buttonText = "Continuar a evidencia fotográfica",
-                    onButtonClick = onContinueClick
+                    infoText = error ?: "Confirma que el artículo fue inspeccionado físicamente.",
+                    buttonText = if (isLoading) "Registrando…" else "Aprobar inspección",
+                    onButtonClick = { viewModel.confirmInspection(handoverId, true, onContinueClick) }
                 )
 
                 Row(

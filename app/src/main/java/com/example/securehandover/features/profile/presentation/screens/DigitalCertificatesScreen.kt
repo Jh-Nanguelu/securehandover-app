@@ -1,19 +1,18 @@
 package com.example.securehandover.features.profile.presentation.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.example.securehandover.R
 import com.example.securehandover.core.components.buttons.AppButton
 import com.example.securehandover.core.components.headers.ScreenHeaderIndicator
@@ -21,53 +20,37 @@ import com.example.securehandover.core.components.navigation.AppNavigationBar
 import com.example.securehandover.core.components.navigation.BottomNavItem
 import com.example.securehandover.core.components.scaffold.AppScaffold
 import com.example.securehandover.core.ui.theme.*
+import com.example.securehandover.features.profile.presentation.viewmodel.ProfileViewModel
 
 @Composable
 fun DigitalCertificatesScreen(
+    viewModel: ProfileViewModel = hiltViewModel(),
     onBackClick: () -> Unit = {},
     onGoToHandoversClick: () -> Unit = {},
     onNavigateToRoute: (String) -> Unit = {}
 ) {
+    val certificates by viewModel.certificates.collectAsState()
+    val isLoading by viewModel.certificatesLoading.collectAsState()
+    val error by viewModel.certificatesError.collectAsState()
+
+    LaunchedEffect(Unit) { viewModel.loadCertificates() }
+
     val navItems = listOf(
-        BottomNavItem(
-            route = "explorar",
-            label = "Explorar",
-            selectedIcon = painterResource(id = R.drawable.ic_compass)
-        ),
-        BottomNavItem(
-            route = "traspasos",
-            label = "Traspasos",
-            selectedIcon = painterResource(id = R.drawable.ic_handshake)
-        ),
-        BottomNavItem(
-            route = "publicar",
-            label = "Publicar",
-            selectedIcon = painterResource(id = R.drawable.ic_plus_circle)
-        ),
-        BottomNavItem(
-            route = "perfil",
-            label = "Perfil",
-            selectedIcon = painterResource(id = R.drawable.ic_user_round)
-        )
+        BottomNavItem("explorar", "Explorar", painterResource(R.drawable.ic_compass)),
+        BottomNavItem("traspasos", "Traspasos", painterResource(R.drawable.ic_handshake)),
+        BottomNavItem("publicar", "Publicar", painterResource(R.drawable.ic_plus_circle)),
+        BottomNavItem("perfil", "Perfil", painterResource(R.drawable.ic_user_round))
     )
 
-    AppScaffold(
-        showBackButton = true,
-        onBackClick = onBackClick,
-        bottomBar = {
-            AppNavigationBar(
-                items = navItems,
-                currentRoute = "perfil",
-                onNavigate = onNavigateToRoute
-            )
-        }
-    ) { innerPadding ->
+    AppScaffold(showBackButton = true, onBackClick = onBackClick, bottomBar = {
+        AppNavigationBar(navItems, "perfil", onNavigateToRoute)
+    }) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+                .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             // Header Indicator
@@ -87,81 +70,99 @@ fun DigitalCertificatesScreen(
                 )
 
                 Text(
-                    text = "El respaldo de cada entrega que completes.",
+                    text = "El respaldo de tus traspasos completados.",
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = SecondaryText,
-                    lineHeight = 18.sp
+                    color = SecondaryText
                 )
             }
 
-            // Empty State Card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = SurfaceColor),
-                border = BorderStroke(1.dp, BorderColor),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_id_card),
-                        contentDescription = null,
-                        tint = ActionGreen,
-                        modifier = Modifier.size(26.dp)
-                    )
-
+            // Content based on state
+            when {
+                isLoading -> {
+                    // Show loading indicator
+                    CircularProgressIndicator(color = ActionGreen)
+                }
+                error != null -> {
+                    // Show error message
                     Text(
-                        text = "Aún no tienes actas",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = PrimaryText
-                    )
-
-                    Text(
-                        text = "Cuando completes tu primer traspaso, aquí aparecerá su acta digital con las evidencias de la entrega.",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = SecondaryText,
-                        lineHeight = 16.sp
+                        text = error.orEmpty(),
+                        color = RiskText,
+                        fontSize = 13.sp
                     )
                 }
-            }
+                certificates.isEmpty() -> {
+                    // Empty state card
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = SurfaceColor),
+                        border = BorderStroke(1.dp, BorderColor),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Aún no tienes actas",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = PrimaryText
+                            )
 
-            // Active Handover Info Box
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Resume)
-                    .padding(16.dp)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = "Tienes 1 traspaso activo",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = PrimaryText
-                    )
+                            Text(
+                                text = "Una acta aparecerá después de completar un traspaso.",
+                                fontSize = 12.sp,
+                                color = SecondaryText
+                            )
+                        }
+                    }
+                }
+                else -> {
+                    // List of certificates
+                    certificates.forEach { certificate ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = SurfaceColor),
+                            border = BorderStroke(1.dp, BorderColor),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = certificate.listing?.title ?: "Traspaso",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = PrimaryText
+                                )
 
-                    Text(
-                        text = "Sony α7 IV · SH-02481",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = PrimaryText
-                    )
+                                Text(
+                                    text = "Código: ${certificate.certificateCode}",
+                                    fontSize = 12.sp,
+                                    color = SecondaryText
+                                )
 
-                    Text(
-                        text = "El acta estará disponible al finalizar el protocolo.",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = SecondaryText
-                    )
+                                Text(
+                                    text = "Hash: ${certificate.certificateHash.take(18)}…",
+                                    fontSize = 11.sp,
+                                    color = SecondaryText
+                                )
+
+                                Text(
+                                    text = "Emitida: ${certificate.issuedAt}",
+                                    fontSize = 11.sp,
+                                    color = SecondaryText
+                                )
+                            }
+                        }
+                    }
                 }
             }
 

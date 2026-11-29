@@ -1,5 +1,14 @@
 package com.example.securehandover.features.protocol.presentation.screens
 
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.location.LocationManager
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -8,28 +17,65 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.example.securehandover.R
+import com.example.securehandover.core.components.alerts.ErrorAlert
 import com.example.securehandover.core.components.bars.GlobalBottomActionBar
 import com.example.securehandover.core.components.headers.ScreenHeaderIndicator
 import com.example.securehandover.core.components.scaffold.AppScaffold
 import com.example.securehandover.core.ui.theme.*
+import com.example.securehandover.features.handovers.presentation.viewmodel.HandoverViewModel
 import com.example.securehandover.features.protocol.presentation.components.GpsMapCard
 
 @Composable
 fun HandoverProtocolGpsScreen(
+    handoverId: String,
+    viewModel: HandoverViewModel = hiltViewModel(),
     onBackClick: () -> Unit = {},
     onContinueClick: () -> Unit = {},
     onReportFreezeClick: () -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val isLoading by viewModel.isLoading.collectAsState()
+    val error by viewModel.error.collectAsState()
+    var gpsMessage by remember { mutableStateOf<String?>(null) }
+
+    fun validateCurrentLocation() {
+        val fineGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!fineGranted) return
+        val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        var location: android.location.Location? = null
+        for (provider in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
+            if (!manager.isProviderEnabled(provider)) continue
+            val candidate = runCatching { manager.getLastKnownLocation(provider) }.getOrNull()
+            if (candidate != null && (location == null || candidate.time > location!!.time)) location = candidate
+        }
+        if (location == null) {
+            gpsMessage = "No hay una ubicación disponible. Activa el GPS e inténtalo de nuevo."
+            return
+        }
+        viewModel.validateGps(handoverId, location.latitude, location.longitude) {
+            gpsMessage = "Ubicación validada por el backend."
+            onContinueClick()
+        }
+    }
+
+    val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        if (grants[Manifest.permission.ACCESS_FINE_LOCATION] == true || grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true) validateCurrentLocation()
+    }
+
     AppScaffold(
         showBackButton = true,
         onBackClick = onBackClick,
@@ -40,9 +86,14 @@ fun HandoverProtocolGpsScreen(
                     .background(SurfaceColor)
             ) {
                 GlobalBottomActionBar(
-                    infoText = "Estado ilustrativo: ubicación en rango. No es una medición real.",
-                    buttonText = "Continuar a autorización",
-                    onButtonClick = onContinueClick
+                    infoText = error ?: gpsMessage ?: "Valida tu ubicación física en el punto seguro.",
+                    buttonText = if (isLoading) "Validando…" else "Validar ubicación",
+                    onButtonClick = {
+                        val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                        val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                        if (fine || coarse) validateCurrentLocation()
+                        else locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                    }
                 )
 
                 // Report / Freeze Link below button

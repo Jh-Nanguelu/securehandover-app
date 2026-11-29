@@ -24,23 +24,37 @@ import com.example.securehandover.core.components.bars.GlobalBottomActionBar
 import com.example.securehandover.core.components.headers.ScreenHeaderIndicator
 import com.example.securehandover.core.components.scaffold.AppScaffold
 import com.example.securehandover.core.ui.theme.*
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.example.securehandover.features.offer.presentation.viewmodel.OfferViewModel
 
 @Composable
 fun MakeOfferScreen(
+    listingId: String,
+    viewModel: OfferViewModel = hiltViewModel(),
     onBackClick: () -> Unit = {},
     onReviewOfferClick: () -> Unit = {}
 ) {
-    var offerAmount by remember { mutableStateOf("28,000") }
+    var offerAmount by remember { mutableStateOf("28000") }
     var selectedPaymentMethod by remember { mutableStateOf("escrow") } // "escrow" or "cash"
+    val isLoading by viewModel.isLoading.collectAsState()
+    val offerError by viewModel.error.collectAsState()
+    val offerSuccess by viewModel.success.collectAsState()
 
     AppScaffold(
         showBackButton = true,
         onBackClick = onBackClick,
         bottomBar = {
             GlobalBottomActionBar(
-                infoText = "Antes de enviar, verás y aceptarás la comisión de custodia.",
-                buttonText = "Revisar oferta y retención",
-                onButtonClick = onReviewOfferClick
+                infoText = if (offerSuccess) "Oferta enviada. Espera la respuesta del vendedor." else offerError ?: "Escrow es solo un cálculo: el backend no procesa ni retiene dinero.",
+                buttonText = if (isLoading) "Enviando…" else if (offerSuccess) "Oferta enviada" else "Enviar oferta",
+                onButtonClick = {
+                    if (!isLoading && !offerSuccess) {
+                        val amount = offerAmount.filter { it.isDigit() || it == '.' }.toDoubleOrNull() ?: 0.0
+                        viewModel.submit(listingId, amount, selectedPaymentMethod)
+                    } else if (offerSuccess) {
+                        onReviewOfferClick()
+                    }
+                }
             )
         }
     ) { innerPadding ->

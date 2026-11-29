@@ -25,6 +25,9 @@ import com.example.securehandover.core.ui.theme.*
 
 @Composable
 fun IdentitySecurityScreen(
+    isVerified: Boolean = false,
+    verificationStatus: String = "unsubmitted",
+    onVerifyIdentityClick: () -> Unit = {},
     onBackClick: () -> Unit = {},
     onNavigateToRoute: (String) -> Unit = {}
 ) {
@@ -116,27 +119,48 @@ fun IdentitySecurityScreen(
                         modifier = Modifier.size(28.dp)
                     )
 
-                    AppStatusTag(
-                        text = "Identidad verificada",
-                        iconPainter = painterResource(id = R.drawable.ic_badge_check),
-                        containerColor = ExitColor,
-                        contentColor = ActionGreen,
-                        cornerRadius = 8.dp
-                    )
+                        val statusLabel = when {
+                            isVerified -> "Identidad verificada"
+                            verificationStatus == "in_review" -> "Solicitud en revisión"
+                            verificationStatus == "rejected" -> "Verificación rechazada"
+                            else -> "Identidad sin verificar"
+                        }
+                        AppStatusTag(
+                            text = statusLabel,
+                            iconPainter = painterResource(id = if (isVerified) R.drawable.ic_badge_check else R.drawable.ic_lock_keyhole),
+                            containerColor = if (isVerified) ExitColor else Resume,
+                            contentColor = if (isVerified) ActionGreen else SecondaryText,
+                            cornerRadius = 8.dp
+                        )
 
                     Text(
-                        text = "Diego M.",
+                        text = statusLabel,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         color = PrimaryText
                     )
 
                     Text(
-                        text = "Documento y prueba de vida validados.",
+                        text = when {
+                            isVerified -> "Tu identidad fue validada."
+                            verificationStatus == "in_review" -> "El backend recibió tu solicitud y está pendiente de revisión."
+                            verificationStatus == "rejected" -> "La solicitud fue rechazada. Puedes volver a iniciar la verificación."
+                            else -> "Completa la verificación de INE y selfie para continuar."
+                        },
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Normal,
                         color = SecondaryText
                     )
+                }
+            }
+
+            if (!isVerified && verificationStatus != "in_review") {
+                Button(
+                    onClick = onVerifyIdentityClick,
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = ActionGreen)
+                ) {
+                    Text("Iniciar verificación de identidad")
                 }
             }
 

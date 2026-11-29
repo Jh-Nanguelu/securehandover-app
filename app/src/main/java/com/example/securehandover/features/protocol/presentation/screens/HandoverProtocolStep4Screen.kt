@@ -1,5 +1,10 @@
 package com.example.securehandover.features.protocol.presentation.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.media.MediaRecorder
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -14,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -23,14 +29,47 @@ import com.example.securehandover.core.components.bars.GlobalBottomActionBar
 import com.example.securehandover.core.components.headers.ScreenHeaderIndicator
 import com.example.securehandover.core.components.scaffold.AppScaffold
 import com.example.securehandover.core.ui.theme.*
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.example.securehandover.features.handovers.presentation.viewmodel.HandoverViewModel
+import java.io.File
+import androidx.core.content.ContextCompat
 
 @Composable
 fun HandoverProtocolStep4Screen(
+    handoverId: String,
     onBackClick: () -> Unit = {},
     onFinishHandoverClick: () -> Unit = {},
-    onReportFreezeClick: () -> Unit = {}
+    onReportFreezeClick: () -> Unit = {},
+    viewModel: HandoverViewModel = hiltViewModel()
 ) {
     var isRecording by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val isLoading by viewModel.isLoading.collectAsState()
+    val error by viewModel.error.collectAsState()
+    var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
+    var audioFile by remember { mutableStateOf<File?>(null) }
+    var recorded by remember { mutableStateOf(false) }
+    var startedAt by remember { mutableStateOf(0L) }
+
+    fun startRecording() {
+        val file = File(context.cacheDir, "handover-${handoverId}-${System.currentTimeMillis()}.m4a")
+        val mediaRecorder = MediaRecorder(context).apply {
+            setAudioSource(MediaRecorder.AudioSource.MIC)
+            setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            setOutputFile(file.absolutePath)
+            prepare()
+            start()
+        }
+        recorder = mediaRecorder
+        audioFile = file
+        startedAt = System.currentTimeMillis()
+        isRecording = true
+    }
+
+    val audioPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startRecording()
+    }
 
     AppScaffold(
         showBackButton = true,
@@ -42,9 +81,23 @@ fun HandoverProtocolStep4Screen(
                     .background(SurfaceColor)
             ) {
                 GlobalBottomActionBar(
-                    infoText = "Paso final 4 de 4: Declaración de voz para liberar el importe.",
-                    buttonText = "Firmar y finalizar entrega",
-                    onButtonClick = onFinishHandoverClick
+                    infoText = error ?: if (recorded) "Firma grabada. Se enviará al backend." else "Graba una declaración breve de aceptación.",
+                    buttonText = if (isLoading) "Finalizando…" else if (isRecording) "Detener y finalizar" else "Grabar declaración",
+                    onButtonClick = {
+                        if (isRecording) {
+                            recorder?.stop()
+                            recorder?.release()
+                            recorder = null
+                            isRecording = false
+                            recorded = true
+                            val duration = ((System.currentTimeMillis() - startedAt).coerceAtLeast(1000L) / 1000.0)
+                            val bytes = audioFile?.readBytes()
+                            if (bytes != null) viewModel.completeWithVoice(handoverId, bytes, duration, onFinishHandoverClick)
+                        } else {
+                            val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                            if (granted) startRecording() else audioPermission.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    }
                 )
 
                 Row(

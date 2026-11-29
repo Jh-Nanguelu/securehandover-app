@@ -20,65 +20,43 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.example.securehandover.R
 import com.example.securehandover.core.components.navigation.AppNavigationBar
 import com.example.securehandover.core.components.navigation.BottomNavItem
 import com.example.securehandover.core.components.scaffold.AppScaffold
 import com.example.securehandover.core.ui.theme.*
+import com.example.securehandover.core.ui.util.CurrentLocationButton
 import com.example.securehandover.features.auth.presentation.viewmodel.AuthViewModel
 import com.example.securehandover.features.home.presentation.components.*
+import com.example.securehandover.features.home.presentation.viewmodel.HomeViewModel
 
 @Composable
 fun HomeScreen(
     viewModel: AuthViewModel? = null,
+    homeViewModel: HomeViewModel = hiltViewModel(),
     onBackClick: () -> Unit = {},
     onLogoutClick: () -> Unit = {},
     onProductClick: (String) -> Unit = {},
     onNavigateToRoute: (String) -> Unit = {}
 ) {
-    var selectedCategory by remember { mutableStateOf("Todo") }
-    val searchQuery by remember { mutableStateOf("") }
-
+    val homeUiState by homeViewModel.uiState.collectAsState()
+    var currentZone by remember { mutableStateOf<String?>(null) }
     val categories = listOf("Todo", "Fotografía", "Tecnología", "Colección")
 
-    val sampleProducts = remember {
-        listOf(
-            ProductItem(
-                id = "1",
-                title = "Sony α7 IV",
-                price = "$28,900",
-                condition = "Excelente estado",
-                locationDistance = "A 1.2 km · CDMX",
-                isVerified = true,
-                placeholderColor = Color(0xFFE2DDD7)
-            ),
-            ProductItem(
-                id = "2",
-                title = "iPhone 15 Pro",
-                price = "$15,800",
-                condition = "Como nuevo",
-                locationDistance = "A 2.8 km · CDMX",
-                isVerified = true,
-                placeholderColor = Color(0xFFDCDFD8)
-            ),
-            ProductItem(
-                id = "3",
-                title = "MacBook Air M2",
-                price = "$18,500",
-                condition = "Muy buen estado",
-                locationDistance = "A 3.1 km · CDMX",
-                isVerified = true,
-                placeholderColor = Color(0xFFDDDCD8)
-            ),
-            ProductItem(
-                id = "4",
-                title = "Fujifilm X100V",
-                price = "$25,000",
-                condition = "Excelente estado",
-                locationDistance = "A 3.8 km · CDMX",
-                isVerified = true,
-                placeholderColor = Color(0xFFE6E3DB)
-            )
+    val favoriteIds by homeViewModel.favoriteIds.collectAsState()
+
+    val displayProducts = homeUiState.listings.map { listing ->
+        ProductItem(
+            id = listing.id,
+            title = listing.title,
+            price = "$${listing.priceMxn.toInt()} MXN",
+            condition = listing.condition.ifBlank { "Excelente estado" },
+            locationDistance = listing.locationZone,
+            isVerified = listing.seller?.isIdentityVerified ?: true,
+            imageUrl = listing.imageUrls.firstOrNull(),
+            placeholderColor = Color(0xFFE2DDD7),
+            isFavorite = favoriteIds.contains(listing.id),
         )
     }
 
@@ -153,7 +131,6 @@ fun HomeScreen(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.clickable { }
             ) {
                 Icon(
                     painter = painterResource(id = R.drawable.ic_map_pin),
@@ -163,71 +140,33 @@ fun HomeScreen(
                 )
 
                 Text(
-                    text = "Roma Norte, CDMX",
+                    text = currentZone ?: "Ubicación aproximada sin configurar",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = PrimaryText
                 )
 
-                Text(
-                    text = " · 5 km",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = SecondaryText
-                )
-
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_chevron_down),
-                    contentDescription = "Cambiar ubicación",
-                    tint = PrimaryText,
-                    modifier = Modifier.size(12.dp)
-                )
             }
+
+            CurrentLocationButton(onLocationResolved = { currentZone = it })
 
             // Search Bar
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(SurfaceColor)
-                    .border(BorderStroke(1.dp, BorderColor), RoundedCornerShape(14.dp))
-                    .padding(horizontal = 14.dp),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_search),
-                            contentDescription = null,
-                            tint = SecondaryText,
-                            modifier = Modifier.size(18.dp)
-                        )
-
-                        Text(
-                            text = if (searchQuery.isEmpty()) "Cámaras, tecnología y más" else searchQuery,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = if (searchQuery.isEmpty()) SecondaryText else PrimaryText
-                        )
-                    }
-
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_menu_filter),
-                        contentDescription = "Filtros",
-                        tint = PrimaryText,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
+            OutlinedTextField(
+                value = homeUiState.searchQuery,
+                onValueChange = homeViewModel::onSearchQueryChanged,
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                leadingIcon = { Icon(painterResource(R.drawable.ic_search), null, tint = SecondaryText) },
+                trailingIcon = { Icon(painterResource(R.drawable.ic_menu_filter), null, tint = PrimaryText) },
+                placeholder = { Text("Cámaras, tecnología y más", color = SecondaryText) },
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = ActionGreen,
+                    unfocusedBorderColor = BorderColor,
+                    focusedContainerColor = SurfaceColor,
+                    unfocusedContainerColor = SurfaceColor
+                )
+            )
 
             // Category Chips
             LazyRow(
@@ -237,9 +176,44 @@ fun HomeScreen(
                 items(categories) { category ->
                     CategoryChip(
                         text = category,
-                        isSelected = category == selectedCategory,
-                        onClick = { selectedCategory = category }
+                        isSelected = category == homeUiState.selectedCategory,
+                        onClick = { homeViewModel.onCategorySelected(category) }
                     )
+                }
+            }
+
+            // Error Banner if API error occurs
+            if (homeUiState.errorMessage != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Risk.copy(alpha = 0.15f))
+                        .border(BorderStroke(1.dp, RiskText), RoundedCornerShape(14.dp))
+                        .padding(14.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = homeUiState.errorMessage ?: "",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = RiskText,
+                            modifier = Modifier.weight(1f)
+                        )
+
+                        TextButton(onClick = { homeViewModel.loadListings() }) {
+                            Text(
+                                text = "Reintentar",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = ActionGreen
+                            )
+                        }
+                    }
                 }
             }
 
@@ -259,30 +233,81 @@ fun HomeScreen(
                     color = PrimaryText
                 )
 
-                Text(
-                    text = "Precios en MXN",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = SecondaryText
-                )
+                if (homeUiState.isLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        color = ActionGreen,
+                        strokeWidth = 2.5.dp
+                    )
+                } else {
+                    Text(
+                        text = "Precios en MXN",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Normal,
+                        color = SecondaryText
+                    )
+                }
             }
 
-            // Catalog Grid (2 columns layout)
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                sampleProducts.chunked(2).forEach { rowProducts ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+            // Loading / Empty / Catalog Grid States
+            when {
+                homeUiState.isLoading && displayProducts.isEmpty() -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(160.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        rowProducts.forEach { product ->
-                            ProductCard(
-                                product = product,
-                                onClick = { onProductClick(product.id) },
-                                modifier = Modifier.weight(1f)
+                        CircularProgressIndicator(color = ActionGreen)
+                    }
+                }
+                displayProducts.isEmpty() -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Resume)
+                            .padding(24.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "No hay publicaciones en esta categoría",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = PrimaryText
+                            )
+                            Text(
+                                text = "Intenta seleccionar otra categoría o publica tu propio artículo.",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = SecondaryText
                             )
                         }
-                        if (rowProducts.size == 1) {
-                            Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+                else -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        displayProducts.chunked(2).forEach { rowProducts ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                rowProducts.forEach { product ->
+                                    ProductCard(
+                                        product = product,
+                                        onClick = { onProductClick(product.id) },
+                                        onFavoriteToggle = { listingId -> homeViewModel.toggleFavorite(listingId) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                if (rowProducts.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
                         }
                     }
                 }

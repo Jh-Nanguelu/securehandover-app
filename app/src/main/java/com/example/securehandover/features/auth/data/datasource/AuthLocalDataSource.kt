@@ -16,14 +16,31 @@ class AuthLocalDataSource @Inject constructor(
         private val USER_ID_KEY = stringPreferencesKey("user_id")
         private val USER_NAME_KEY = stringPreferencesKey("user_name")
         private val USER_EMAIL_KEY = stringPreferencesKey("user_email")
+        private val ACCESS_TOKEN_KEY = stringPreferencesKey("access_token")
+        private val REFRESH_TOKEN_KEY = stringPreferencesKey("refresh_token")
     }
 
-    suspend fun saveUser(entity: AuthEntity){
+    suspend fun saveTokens(accessToken: String, refreshToken: String) {
+        dataStore.edit { preferences ->
+            preferences[ACCESS_TOKEN_KEY] = accessToken
+            preferences[REFRESH_TOKEN_KEY] = refreshToken
+        }
+    }
+
+    suspend fun getAccessToken(): String? {
+        val preferences = dataStore.data.first()
+        return preferences[ACCESS_TOKEN_KEY]?.takeIf { it.isNotBlank() }
+    }
+
+    suspend fun getRefreshToken(): String? {
+        val preferences = dataStore.data.first()
+        return preferences[REFRESH_TOKEN_KEY]?.takeIf { it.isNotBlank() }
+    }
+
+    suspend fun saveUser(entity: AuthEntity) {
         dataStore.edit { preferences ->
             preferences[USER_ID_KEY] = entity.id
-            if (entity.username.isNotBlank()) {
-                preferences[USER_NAME_KEY] = entity.username
-            }
+            preferences[USER_NAME_KEY] = entity.username
             preferences[USER_EMAIL_KEY] = entity.email
         }
     }
@@ -77,6 +94,33 @@ class AuthLocalDataSource @Inject constructor(
             preferences.remove(USER_ID_KEY)
             preferences.remove(USER_NAME_KEY)
             preferences.remove(USER_EMAIL_KEY)
+            preferences.remove(ACCESS_TOKEN_KEY)
+            preferences.remove(REFRESH_TOKEN_KEY)
         }
+    }
+
+    suspend fun isFavorite(listingId: String): Boolean {
+        val preferences = dataStore.data.first()
+        val favorites = preferences[stringPreferencesKey("favorite_listing_ids")]
+            ?.split('|')?.filter { it.isNotBlank() }.orEmpty()
+        return listingId in favorites
+    }
+
+    suspend fun toggleFavorite(listingId: String): Boolean {
+        val key = stringPreferencesKey("favorite_listing_ids")
+        var isFavorite = false
+        dataStore.edit { preferences ->
+            val favorites = preferences[key]?.split('|')?.filter { it.isNotBlank() }?.toMutableSet()
+                ?: mutableSetOf()
+            isFavorite = if (favorites.contains(listingId)) {
+                favorites.remove(listingId)
+                false
+            } else {
+                favorites.add(listingId)
+                true
+            }
+            preferences[key] = favorites.joinToString("|")
+        }
+        return isFavorite
     }
 }

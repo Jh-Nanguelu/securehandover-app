@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -19,6 +21,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import coil.compose.AsyncImage
 import com.example.securehandover.R
 import com.example.securehandover.core.components.bars.GlobalBottomActionBar
 import com.example.securehandover.core.components.headers.ScreenHeaderIndicator
@@ -27,51 +31,64 @@ import com.example.securehandover.core.ui.theme.*
 import com.example.securehandover.features.product.presentation.components.PublicQuestionItem
 import com.example.securehandover.features.product.presentation.components.QuestionData
 import com.example.securehandover.features.product.presentation.components.SellerCard
+import com.example.securehandover.features.home.presentation.viewmodel.HomeViewModel
+import com.example.securehandover.features.auth.presentation.viewmodel.AuthViewModel
 import kotlinx.coroutines.launch
 
 @Composable
 fun ProductDetailScreen(
+    listingId: String,
+    viewModel: HomeViewModel = hiltViewModel(),
+    authViewModel: AuthViewModel = hiltViewModel(),
     onBackClick: () -> Unit = {},
     onMakeOfferClick: () -> Unit = {}
 ) {
+    val listing by viewModel.selectedListing.collectAsState()
+    val isLoading by viewModel.isDetailLoading.collectAsState()
+    val errorMessage by viewModel.detailError.collectAsState()
     var questionInput by remember { mutableStateOf("") }
     val scrollState = rememberScrollState()
     val coroutineScope = rememberCoroutineScope()
 
-    val sampleQuestions = remember {
-        listOf(
-            QuestionData(
-                id = "1",
-                userNameAndTime = "Diego M. · Hace 20 min",
-                questionText = "¿Podemos probar enfoque y grabación 4K?",
-                sellerNameTag = "Elena R. · Vendedora",
-                sellerResponseText = "Sí. Llevo un lente y una SD para que la pruebes en el punto de encuentro."
-            ),
-            QuestionData(
-                id = "2",
-                userNameAndTime = "Ana L. · Ayer",
-                questionText = "¿Tienes la factura original?",
-                sellerNameTag = "Elena R. · Vendedora",
-                sellerResponseText = "Sí, incluyo la factura de compra. El número de serie coincide con la cámara."
-            )
+    val questions = listing?.questions.orEmpty().map { question ->
+        QuestionData(
+            id = question.id,
+            userNameAndTime = question.askerName,
+            questionText = question.question,
+            sellerNameTag = "${listing?.seller?.visibleName ?: "Vendedor"} · Vendedor",
+            sellerResponseText = question.answer
         )
     }
 
-    LaunchedEffect(questionInput) {
-        if (questionInput.isNotEmpty()) {
-            scrollState.animateScrollTo(scrollState.maxValue)
-        }
+    val userProfile by authViewModel.userProfile.collectAsState()
+    var questionError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(listingId) {
+        viewModel.loadListingById(listingId)
+    }
+
+    LaunchedEffect(Unit) {
+        authViewModel.loadProfile()
     }
 
     AppScaffold(
         showBackButton = true,
         onBackClick = onBackClick,
         bottomBar = {
-            GlobalBottomActionBar(
-                infoText = "Verifica la identidad antes de comprar o vender.",
-                buttonText = "Hacer una oferta",
-                onButtonClick = onMakeOfferClick
-            )
+            val isOwner = listing?.sellerId == userProfile?.id
+            if (isOwner) {
+                GlobalBottomActionBar(
+                    infoText = "Esta publicación es tuya.",
+                    buttonText = "Volver",
+                    onButtonClick = onBackClick
+                )
+            } else {
+                GlobalBottomActionBar(
+                    infoText = "Verifica la identidad antes de comprar.",
+                    buttonText = "Hacer una oferta",
+                    onButtonClick = onMakeOfferClick
+                )
+            }
         }
     ) { innerPadding ->
         Column(
@@ -91,45 +108,46 @@ fun ProductDetailScreen(
 
             // Product Name
             Text(
-                text = "Sony α7 IV",
+                text = listing?.title ?: if (isLoading) "Cargando publicación..." else "Publicación",
                 fontSize = 26.sp,
                 fontWeight = FontWeight.Normal,
                 color = PrimaryText,
                 lineHeight = 30.sp
             )
 
-            // Large Product Image Box with Photo Counter Indicator
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(240.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(Color(0xFFE2DDD7)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_camera),
-                    contentDescription = null,
-                    tint = SecondaryText.copy(alpha = 0.4f),
-                    modifier = Modifier.size(64.dp)
-                )
-
-                // 1 / 4 Fotos indicator on bottom right corner
+            if (!listing?.imageUrls.isNullOrEmpty()) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(listing!!.imageUrls) { imageUrl ->
+                        AsyncImage(
+                            model = imageUrl,
+                            contentDescription = listing?.title,
+                            modifier = Modifier
+                                .size(320.dp, 240.dp)
+                                .clip(RoundedCornerShape(20.dp)),
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                        )
+                    }
+                }
+            } else {
                 Box(
                     modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(12.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(SurfaceColor)
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                        .fillMaxWidth()
+                        .height(240.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Color(0xFFE2DDD7)),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "1 / 4 fotos",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = PrimaryText
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_camera),
+                        contentDescription = null,
+                        tint = SecondaryText.copy(alpha = 0.4f),
+                        modifier = Modifier.size(64.dp)
                     )
                 }
+            }
+
+            if (errorMessage != null) {
+                Text(text = errorMessage.orEmpty(), color = RiskText, fontSize = 13.sp)
             }
 
             // Price and Currency Indicator Row
@@ -138,7 +156,7 @@ fun ProductDetailScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = "$28,900",
+                    text = listing?.let { "$${it.priceMxn.toInt()}" } ?: "—",
                     fontSize = 26.sp,
                     fontWeight = FontWeight.Normal,
                     color = PrimaryText
@@ -157,7 +175,6 @@ fun ProductDetailScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Badge 1: Excelente estado
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
@@ -165,14 +182,13 @@ fun ProductDetailScreen(
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
                     Text(
-                        text = "Excelente estado",
+                        text = listing?.condition ?: "",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Normal,
                         color = SecondaryText
                     )
                 }
 
-                // Badge 2: Solo cuerpo
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
@@ -180,43 +196,18 @@ fun ProductDetailScreen(
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
                     Text(
-                        text = "Solo cuerpo",
+                        text = listing?.category ?: "",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Normal,
                         color = SecondaryText
                     )
                 }
 
-                // Badge 3: Distance with map pin icon
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(ExitColor)
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_map_pin),
-                            contentDescription = null,
-                            tint = ActionGreen,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Text(
-                            text = "A 1.2 km",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = ActionGreen
-                        )
-                    }
-                }
             }
 
             // Product Description
             Text(
-                text = "Sensor full-frame de 33 MP. 8,240 disparos. Incluye batería original, cargador y caja. Prueba de funcionamiento en la entrega.",
+                text = listing?.description.orEmpty(),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Normal,
                 color = SecondaryText,
@@ -225,13 +216,13 @@ fun ProductDetailScreen(
 
             // Seller Card Component
             SellerCard(
-                sellerInitials = "ER",
-                sellerName = "Elena R.",
-                memberSinceAndLocation = "Miembro desde 2024 · Roma Norte",
-                rating = "4.9 / 5",
-                certifiedDeliveriesCount = "24 entregas certificadas",
-                highlightsText = "Puntual · Producto exacto · Ubicación precisa",
-                isCertified = true
+                sellerInitials = listing?.seller?.visibleName?.take(2)?.uppercase() ?: "",
+                sellerName = listing?.seller?.visibleName ?: "Vendedor",
+                memberSinceAndLocation = listing?.seller?.locationZone ?: listing?.locationZone.orEmpty(),
+                rating = listing?.seller?.reputationRating?.let { "${"%.1f".format(it)} / 5" } ?: "Sin reseñas",
+                certifiedDeliveriesCount = "${listing?.seller?.certifiedHandoversCount ?: 0} entregas certificadas",
+                highlightsText = "Publicación verificada por SecureHandover",
+                isCertified = listing?.seller?.isIdentityVerified == true
             )
 
             // Public Questions Section Header
@@ -248,7 +239,7 @@ fun ProductDetailScreen(
                 )
 
                 Text(
-                    text = "${sampleQuestions.size} preguntas",
+                    text = "${questions.size} preguntas",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Normal,
                     color = SecondaryText
@@ -257,7 +248,7 @@ fun ProductDetailScreen(
 
             // List of Public Questions
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                sampleQuestions.forEach { question ->
+                questions.forEach { question ->
                     PublicQuestionItem(question = question)
                 }
             }
@@ -309,14 +300,23 @@ fun ProductDetailScreen(
                             .size(18.dp)
                             .clickable {
                                 if (questionInput.isNotBlank()) {
-                                    questionInput = ""
-                                    coroutineScope.launch {
-                                        scrollState.animateScrollTo(scrollState.maxValue)
+                                    val text = questionInput.trim()
+                                    viewModel.askQuestion(listingId, text) { error ->
+                                        if (error == null) {
+                                            questionInput = ""
+                                            coroutineScope.launch { scrollState.animateScrollTo(scrollState.maxValue) }
+                                        } else {
+                                            questionError = error
+                                        }
                                     }
                                 }
                             }
                     )
                 }
+            }
+
+            if (questionError != null) {
+                Text(questionError!!, color = RiskText, fontSize = 12.sp)
             }
 
             Spacer(modifier = Modifier.height(20.dp))

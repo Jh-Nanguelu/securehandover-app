@@ -1,6 +1,7 @@
 package com.example.securehandover.features.auth.domain.repository
 
 import com.example.securehandover.features.auth.data.model.AuthDto
+import com.example.securehandover.features.auth.data.model.ProfileDto
 import com.example.securehandover.features.auth.domain.model.User
 
 interface AuthRepository {
@@ -12,4 +13,7 @@ interface AuthRepository {
     suspend fun logout()
 
     suspend fun getCurrentUser(): AuthDto?
+    suspend fun getProfile(userId: String = "", email: String = ""): Result<ProfileDto?>
+    suspend fun getIdentityStatus(): Result<Pair<Boolean, String>>
+    suspend fun updateProfile(username: String, phone: String = ""): Result<Unit>
 }

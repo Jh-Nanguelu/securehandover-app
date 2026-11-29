@@ -1,7 +1,11 @@
 package com.example.securehandover.features.identity.presentation.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,36 +20,84 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.example.securehandover.R
 import com.example.securehandover.core.components.bars.GlobalBottomActionBar
 import com.example.securehandover.core.components.headers.ScreenHeaderIndicator
 import com.example.securehandover.core.components.scaffold.AppScaffold
 import com.example.securehandover.core.ui.theme.*
 import com.example.securehandover.features.identity.presentation.components.IneAnimationCard
+import com.example.securehandover.features.identity.presentation.viewmodel.IdentityViewModel
+import java.io.ByteArrayOutputStream
+import androidx.compose.ui.platform.LocalContext
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 
 @Composable
 fun IdentityVerificationStep1Screen(
+    viewModel: IdentityViewModel = hiltViewModel(),
     onBackClick: () -> Unit = {},
     onScanIneClick: () -> Unit = {}
 ) {
-    AppScaffold(
-        showBackButton = true,
-        onBackClick = onBackClick,
-        bottomBar = {
-            GlobalBottomActionBar(
-                infoText = "Tus documentos no son visibles en tu perfil público.",
-                buttonText = "Escanear INE",
-                onButtonClick = onScanIneClick
-            )
+    val front by viewModel.frontImage.collectAsState()
+    val back by viewModel.backImage.collectAsState()
+
+    fun Bitmap.asJpeg(): ByteArray = ByteArrayOutputStream().use { stream ->
+        compress(Bitmap.CompressFormat.JPEG, 90, stream)
+        stream.toByteArray()
+    }
+
+    val frontLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+        if (bitmap != null) viewModel.setFront(bitmap.asJpeg())
+    }
+    val backLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+        if (bitmap != null) viewModel.setBack(bitmap.asJpeg())
+    }
+
+    var pendingCameraCapture by remember { mutableStateOf<String?>(null) }
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            when (pendingCameraCapture) {
+                "front" -> frontLauncher.launch(null)
+                "back" -> backLauncher.launch(null)
+            }
         }
-    ) { innerPadding ->
+        pendingCameraCapture = null
+    }
+
+    val context = LocalContext.current
+
+    AppScaffold(showBackButton = true, onBackClick = onBackClick, bottomBar = {
+        GlobalBottomActionBar(
+            infoText = if (front != null && back != null) "Ambos lados capturados." else "Captura el frente y el reverso de tu INE.",
+            buttonText = if (front != null && back != null) "Continuar a selfie" else if (front == null) "Capturar frente" else "Capturar reverso",
+            onButtonClick = {
+                if (front == null) {
+                    when {
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED -> frontLauncher.launch(null)
+                        else -> {
+                            pendingCameraCapture = "front"
+                            cameraPermission.launch(Manifest.permission.CAMERA)
+                        }
+                    }
+                } else if (back == null) {
+                    when {
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED -> backLauncher.launch(null)
+                        else -> {
+                            pendingCameraCapture = "back"
+                            cameraPermission.launch(Manifest.permission.CAMERA)
+                        }
+                    }
+                } else onScanIneClick()
+            }
+        )
+    }) { innerPadding ->
         Column(
-            modifier = Modifier
+            Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             // Reusable Screen Header Indicator (03 / IDENTIDAD · PASO 1 DE 2 + Comprador badge)
             ScreenHeaderIndicator(
@@ -64,7 +116,7 @@ fun IdentityVerificationStep1Screen(
                 )
 
                 Text(
-                    text = "Para comprar o vender, necesitamos un documento oficial y una selfie en vivo.",
+                    text = "Captura el frente y el reverso de tu INE con buena luz.",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Normal,
                     color = SecondaryText,
@@ -72,173 +124,82 @@ fun IdentityVerificationStep1Screen(
                 )
             }
 
-            // Step Indicator Tabs (01 · Documento oficial vs 02 · Selfie en vivo)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                // Step 1 Column
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(ActionGreen)
-                    )
-                    Text(
-                        text = "01 · Documento oficial",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = ActionGreen
-                    )
-                }
-
-                // Step 2 Column
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(BorderColor)
-                    )
-                    Text(
-                        text = "02 · Selfie en vivo",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = SecondaryText
-                    )
-                }
-            }
-
-            // INE 3D Flip Reference Card
-            IneAnimationCard()
-
-            // Card "Antes de empezar" (Suggestions checklist)
+            // INE Capture Cards
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = SurfaceColor),
-                border = BorderStroke(1.dp, BorderColor),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                border = BorderStroke(1.dp, BorderColor)
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    // Front Capture Section
                     Text(
-                        text = "Antes de empezar",
+                        if (front == null) "1. Frente pendiente" else "1. Frente capturado",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = PrimaryText
+                        color = if (front == null) SecondaryText else ActionGreen
                     )
 
-                    // Suggestion 1: Light
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_light),
-                            contentDescription = null,
-                            tint = SecondaryText,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = "Busca buena luz, sin reflejos.",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = SecondaryText
-                        )
-                    }
-
-                    // Suggestion 2: Corners
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    OutlinedButton(
+                        onClick = {
+                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) frontLauncher.launch(null)
+                            else { pendingCameraCapture = "front"; cameraPermission.launch(Manifest.permission.CAMERA) }
+                        },
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(
                             painter = painterResource(id = R.drawable.ic_camera),
                             contentDescription = null,
-                            tint = SecondaryText,
                             modifier = Modifier.size(18.dp)
                         )
-                        Text(
-                            text = "Muestra las cuatro esquinas del documento.",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = SecondaryText
-                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Capturar frente")
                     }
 
-                    // Suggestion 3: Original
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    // Back Capture Section
+                    Text(
+                        if (back == null) "2. Reverso pendiente" else "2. Reverso capturado",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (back == null) SecondaryText else ActionGreen
+                    )
+
+                    OutlinedButton(
+                        onClick = {
+                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) backLauncher.launch(null)
+                            else { pendingCameraCapture = "back"; cameraPermission.launch(Manifest.permission.CAMERA) }
+                        },
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(
-                            painter = painterResource(id = R.drawable.ic_id_card),
+                            painter = painterResource(id = R.drawable.ic_camera),
                             contentDescription = null,
-                            tint = SecondaryText,
                             modifier = Modifier.size(18.dp)
                         )
-                        Text(
-                            text = "Usa el original vigente, no una fotocopia.",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = SecondaryText
-                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Capturar reverso")
                     }
                 }
             }
 
-            // Card "Verificación obligatoria y unívoca"
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(ExitColor)
-                    .padding(18.dp)
+            // Instructions Card
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = ExitColor),
+                border = BorderStroke(1.dp, BorderColor)
             ) {
-                Row(
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_shield_check),
-                        contentDescription = null,
-                        tint = ActionGreen,
-                        modifier = Modifier
-                            .size(24.dp)
-                            .padding(top = 2.dp)
-                    )
-
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = "Verificación obligatoria y unívoca",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = ActionGreen
-                        )
-
-                        Text(
-                            text = "Un documento, una identidad. Los documentos de usuarios sancionados quedan bloqueados permanentemente.",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = ActionGreen,
-                            lineHeight = 16.sp
-                        )
-                    }
-                }
+                Text(
+                    "Usa el documento original vigente. La app registra las imágenes en Storage privado y envía la solicitud para revisión.",
+                    Modifier.padding(16.dp),
+                    fontSize = 12.sp,
+                    color = PrimaryText
+                )
             }
 
             // Privacy Disclaimer
@@ -253,6 +214,9 @@ fun IdentityVerificationStep1Screen(
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp)
             )
+
+            // INE Animation Card (Restored)
+            IneAnimationCard()
 
             Spacer(modifier = Modifier.height(16.dp))
         }

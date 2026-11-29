@@ -1,5 +1,8 @@
 package com.example.securehandover.features.protocol.presentation.screens
 
+import android.graphics.Bitmap
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -9,7 +12,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.example.securehandover.R
+import com.example.securehandover.core.components.bars.GlobalBottomActionBar
+import com.example.securehandover.core.components.headers.ScreenHeaderIndicator
+import com.example.securehandover.core.components.scaffold.AppScaffold
+import com.example.securehandover.core.ui.theme.*
+import com.example.securehandover.features.handovers.presentation.viewmodel.HandoverViewModel
+import java.io.ByteArrayOutputStream
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -18,18 +29,28 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.securehandover.R
-import com.example.securehandover.core.components.bars.GlobalBottomActionBar
-import com.example.securehandover.core.components.headers.ScreenHeaderIndicator
-import com.example.securehandover.core.components.scaffold.AppScaffold
-import com.example.securehandover.core.ui.theme.*
 
 @Composable
 fun HandoverProtocolStep3Screen(
+    handoverId: String,
     onBackClick: () -> Unit = {},
     onContinueClick: () -> Unit = {},
-    onReportFreezeClick: () -> Unit = {}
+    onReportFreezeClick: () -> Unit = {},
+    viewModel: HandoverViewModel = hiltViewModel(),
 ) {
+    val isLoading by viewModel.isLoading.collectAsState()
+    val error by viewModel.error.collectAsState()
+    var evidencePhotos by remember { mutableStateOf<List<ByteArray>>(emptyList()) }
+
+    fun Bitmap.asJpeg(): ByteArray = ByteArrayOutputStream().use { stream ->
+        compress(Bitmap.CompressFormat.JPEG, 90, stream)
+        stream.toByteArray()
+    }
+
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+        if (bitmap != null && evidencePhotos.size < 10) evidencePhotos = evidencePhotos + bitmap.asJpeg()
+    }
+
     AppScaffold(
         showBackButton = true,
         onBackClick = onBackClick,
@@ -40,9 +61,12 @@ fun HandoverProtocolStep3Screen(
                     .background(SurfaceColor)
             ) {
                 GlobalBottomActionBar(
-                    infoText = "Paso 3 de 4: Evidencia fotográfica del producto en mano.",
-                    buttonText = "Continuar a firma de voz",
-                    onButtonClick = onContinueClick
+                    infoText = error ?: if (evidencePhotos.isEmpty()) "Toma al menos una fotografía del producto." else "${evidencePhotos.size} fotografía(s) listas.",
+                    buttonText = if (isLoading) "Subiendo…" else if (evidencePhotos.isEmpty()) "Tomar evidencia" else "Subir y continuar",
+                    onButtonClick = {
+                        if (evidencePhotos.isEmpty()) cameraLauncher.launch(null)
+                        else viewModel.registerEvidence(handoverId, evidencePhotos, onContinueClick)
+                    }
                 )
 
                 Row(
