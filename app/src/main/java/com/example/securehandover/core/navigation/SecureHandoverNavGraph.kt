@@ -72,12 +72,21 @@ fun SecureHandoverNavGraph(
                 AppNavigationBar(
                     currentRoute = currentRoute,
                     onNavigate = { targetRoute ->
-                        navController.navigate(targetRoute) {
-                            popUpTo(TopLevelDestination.EXPLORAR.route) {
-                                saveState = true
+                        if (targetRoute == Screen.Home.route) {
+                            navController.navigate(Screen.Home.route) {
+                                popUpTo(navController.graph.startDestinationId) {
+                                    inclusive = false
+                                }
+                                launchSingleTop = true
                             }
-                            launchSingleTop = true
-                            restoreState = true
+                        } else {
+                            navController.navigate(targetRoute) {
+                                popUpTo(Screen.Home.route) {
+                                    saveState = true
+                                }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
                         }
                     }
                 )
