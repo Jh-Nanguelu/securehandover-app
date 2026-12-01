@@ -34,4 +34,36 @@ class OfferViewModel @Inject constructor(
             _isLoading.value = false
         }
     }
+
+    fun accept(offerId: String, onSuccess: (handoverId: String) -> Unit) {
+        viewModelScope.launch {
+            _isLoading.value = true
+            _error.value = null
+            runCatching { remoteDataSource.acceptOffer(offerId) }
+                .onSuccess { handoverId ->
+                    _isLoading.value = false
+                    onSuccess(handoverId)
+                }
+                .onFailure {
+                    _error.value = it.message ?: "No se pudo aceptar la oferta"
+                    _isLoading.value = false
+                }
+        }
+    }
+
+    fun reject(offerId: String, onSuccess: () -> Unit) {
+        viewModelScope.launch {
+            _isLoading.value = true
+            _error.value = null
+            runCatching { remoteDataSource.rejectOffer(offerId) }
+                .onSuccess {
+                    _isLoading.value = false
+                    onSuccess()
+                }
+                .onFailure {
+                    _error.value = it.message ?: "No se pudo rechazar la oferta"
+                    _isLoading.value = false
+                }
+        }
+    }
 }

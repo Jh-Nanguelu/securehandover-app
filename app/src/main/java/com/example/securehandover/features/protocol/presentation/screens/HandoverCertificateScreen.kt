@@ -20,28 +20,42 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.example.securehandover.R
 import com.example.securehandover.core.components.bars.GlobalBottomActionBar
 import com.example.securehandover.core.components.headers.ScreenHeaderIndicator
 import com.example.securehandover.core.components.scaffold.AppScaffold
 import com.example.securehandover.core.ui.theme.*
+import com.example.securehandover.features.handovers.presentation.viewmodel.HandoverViewModel
 
 @Composable
 fun HandoverCertificateScreen(
+    handoverId: String = "",
+    viewModel: HandoverViewModel = hiltViewModel(),
     onBackClick: () -> Unit = {},
     onReturnHomeClick: () -> Unit = {}
 ) {
     var rating by remember { mutableStateOf(5) }
     var ratingComment by remember { mutableStateOf("") }
+    val isLoading by viewModel.isLoading.collectAsState()
+    val error by viewModel.error.collectAsState()
 
     AppScaffold(
-        showBackButton = false,
+        showBackButton = true,
         onBackClick = onBackClick,
         bottomBar = {
             GlobalBottomActionBar(
-                infoText = "Gracias por formar parte de un trato seguro.",
-                buttonText = "Volver al inicio",
-                onButtonClick = onReturnHomeClick
+                infoText = error ?: "Gracias por formar parte de un trato seguro.",
+                buttonText = if (isLoading) "Guardando…" else "Volver al inicio",
+                onButtonClick = {
+                    if (handoverId.isNotBlank()) {
+                        viewModel.submitReview(handoverId, rating, ratingComment) {
+                            onReturnHomeClick()
+                        }
+                    } else {
+                        onReturnHomeClick()
+                    }
+                }
             )
         }
     ) { innerPadding ->

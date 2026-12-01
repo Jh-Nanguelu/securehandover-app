@@ -89,4 +89,13 @@ class HandoverViewModel @Inject constructor(
                 .onFailure { _error.value = it.message ?: "No se pudo completar el traspaso"; _isLoading.value = false }
         }
     }
+
+    fun submitReview(id: String, rating: Int, comment: String?, onSuccess: () -> Unit) {
+        viewModelScope.launch {
+            _isLoading.value = true; _error.value = null
+            runCatching { remoteDataSource.submitReview(id, rating, comment) }
+                .onSuccess { _isLoading.value = false; onSuccess() }
+                .onFailure { _error.value = it.message ?: "No se pudo enviar la reseña"; _isLoading.value = false }
+        }
+    }
 }

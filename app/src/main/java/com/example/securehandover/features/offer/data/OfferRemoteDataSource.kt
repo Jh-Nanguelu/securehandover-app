@@ -1,6 +1,7 @@
 package com.example.securehandover.features.offer.data
 
 import io.ktor.client.HttpClient
+import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
@@ -32,6 +33,32 @@ class OfferRemoteDataSource @Inject constructor(
                     ?.get("message")?.jsonPrimitive?.contentOrNull
             }.getOrNull()
             throw IllegalStateException(message ?: "No se pudo enviar la oferta")
+        }
+    }
+
+    suspend fun acceptOffer(offerId: String): String {
+        val response = httpClient.patch("offers/$offerId/accept")
+        val raw = response.bodyAsText()
+        if (!response.status.isSuccess()) {
+            val message = runCatching {
+                json.parseToJsonElement(raw).jsonObject["error"]?.jsonObject
+                    ?.get("message")?.jsonPrimitive?.contentOrNull
+            }.getOrNull()
+            throw IllegalStateException(message ?: "No se pudo aceptar la oferta")
+        }
+        val data = json.parseToJsonElement(raw).jsonObject["data"]?.jsonObject
+        return data?.get("handover_id")?.jsonPrimitive?.contentOrNull.orEmpty()
+    }
+
+    suspend fun rejectOffer(offerId: String) {
+        val response = httpClient.patch("offers/$offerId/reject")
+        val raw = response.bodyAsText()
+        if (!response.status.isSuccess()) {
+            val message = runCatching {
+                json.parseToJsonElement(raw).jsonObject["error"]?.jsonObject
+                    ?.get("message")?.jsonPrimitive?.contentOrNull
+            }.getOrNull()
+            throw IllegalStateException(message ?: "No se pudo rechazar la oferta")
         }
     }
 }

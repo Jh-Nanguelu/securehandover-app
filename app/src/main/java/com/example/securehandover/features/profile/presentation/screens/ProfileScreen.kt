@@ -13,71 +13,56 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.example.securehandover.R
+import com.example.securehandover.core.components.badges.AppStatusTag
 import com.example.securehandover.core.components.headers.ScreenHeaderIndicator
-import com.example.securehandover.core.components.navigation.AppNavigationBar
-import com.example.securehandover.core.components.navigation.BottomNavItem
 import com.example.securehandover.core.components.scaffold.AppScaffold
 import com.example.securehandover.core.ui.theme.*
 import com.example.securehandover.features.auth.presentation.viewmodel.AuthViewModel
+import com.example.securehandover.features.profile.presentation.components.ProfileOptionItem
+import com.example.securehandover.features.profile.presentation.components.ProfileStatItem
+import java.util.Locale
 
 @Composable
 fun ProfileScreen(
-    viewModel: AuthViewModel? = null,
+    viewModel: AuthViewModel = hiltViewModel(),
     onBackClick: () -> Unit = {},
     onLogoutClick: () -> Unit = {},
     onVerifyIdentityClick: () -> Unit = {},
     onNavigateToRoute: (String) -> Unit = {}
 ) {
-    val userProfile = viewModel?.userProfile?.collectAsState()?.value
+    val userProfile by viewModel.userProfile.collectAsState()
+    val identityStatus by viewModel.identityStatus.collectAsState()
 
-    LaunchedEffect(viewModel) {
-        viewModel?.loadProfile()
-        viewModel?.loadIdentityStatus()
+    LaunchedEffect(Unit) {
+        viewModel.loadProfile()
+        viewModel.loadIdentityStatus()
     }
 
-    val identityStatus = viewModel?.identityStatus?.collectAsState()?.value
     val isIdentityVerified = identityStatus?.first ?: (userProfile?.isIdentityVerified == true)
     val verificationStatus = identityStatus?.second ?: "unsubmitted"
 
-    val navItems = listOf(
-        BottomNavItem(
-            route = "explorar",
-            label = "Explorar",
-            selectedIcon = painterResource(id = R.drawable.ic_compass)
-        ),
-        BottomNavItem(
-            route = "traspasos",
-            label = "Traspasos",
-            selectedIcon = painterResource(id = R.drawable.ic_handshake)
-        ),
-        BottomNavItem(
-            route = "publicar",
-            label = "Publicar",
-            selectedIcon = painterResource(id = R.drawable.ic_plus_circle)
-        ),
-        BottomNavItem(
-            route = "perfil",
-            label = "Perfil",
-            selectedIcon = painterResource(id = R.drawable.ic_user_round)
-        )
-    )
+    val verificationLabel = when {
+        isIdentityVerified -> "Identidad verificada"
+        verificationStatus == "in_review" -> "Identidad en revisión"
+        else -> "Identidad pendiente · Verificar INE/Selfie"
+    }
+
+    val reputationFormatted = remember(userProfile?.reputationScore) {
+        val score = userProfile?.reputationScore ?: 0.0
+        "${String.format(Locale.US, "%.1f", score)} ★"
+    }
+
+    val totalHandovers = (userProfile?.activeHandoversCount ?: 0) + (userProfile?.certifiedHandoversCount ?: 0)
 
     AppScaffold(
         showBackButton = true,
-        onBackClick = onBackClick,
-        bottomBar = {
-            AppNavigationBar(
-                items = navItems,
-                currentRoute = "perfil",
-                onNavigate = onNavigateToRoute
-            )
-        }
+        onBackClick = onBackClick
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -87,13 +72,11 @@ fun ProfileScreen(
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            // Header Indicator
             ScreenHeaderIndicator(
                 stepTitle = "01 / MI PERFIL",
                 roleText = "Usuario"
             )
 
-            // Headline Title & Subtitle
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = "Tu identidad y reputación.",
@@ -112,7 +95,7 @@ fun ProfileScreen(
                 )
             }
 
-            // User Info Card
+            // Tarjeta de usuario
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
@@ -127,7 +110,6 @@ fun ProfileScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    // Avatar Circle
                     Box(
                         modifier = Modifier
                             .size(72.dp)
@@ -162,46 +144,25 @@ fun ProfileScreen(
                         )
                     }
 
-                    // Verification Badge
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(ExitColor)
-                            .clickable {
-                                if (isIdentityVerified || verificationStatus == "in_review") {
-                                    onNavigateToRoute("identity_security")
-                                } else {
-                                    onVerifyIdentityClick()
-                                }
+                    AppStatusTag(
+                        text = verificationLabel,
+                        iconPainter = painterResource(id = R.drawable.ic_shield_check),
+                        containerColor = ExitColor,
+                        contentColor = ActionGreen,
+                        iconSize = 16.dp,
+                        cornerRadius = 10.dp,
+                        modifier = Modifier.clickable {
+                            if (isIdentityVerified || verificationStatus == "in_review") {
+                                onNavigateToRoute("identity_security")
+                            } else {
+                                onVerifyIdentityClick()
                             }
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_shield_check),
-                                contentDescription = null,
-                                tint = ActionGreen,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = when {
-                                    isIdentityVerified -> "Identidad verificada"
-                                    verificationStatus == "in_review" -> "Identidad en revisión"
-                                    else -> "Identidad pendiente · Verificar INE/Selfie"
-                                },
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = ActionGreen
-                            )
                         }
-                    }
+                    )
                 }
             }
 
-            // Reputation & Stats Grid Card
+            // Estadísticas y reputación
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
@@ -213,51 +174,23 @@ fun ProfileScreen(
                         .padding(16.dp),
                     horizontalArrangement = Arrangement.SpaceAround
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "${userProfile?.reputationScore?.let { "%.1f".format(it) } ?: "0.0"} ★",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = ActionGreen
-                        )
-                        Text(
-                            text = "Reputación",
-                            fontSize = 11.sp,
-                            color = SecondaryText
-                        )
-                    }
-
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "${(userProfile?.activeHandoversCount ?: 0) + (userProfile?.certifiedHandoversCount ?: 0)}",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = PrimaryText
-                        )
-                        Text(
-                            text = "Traspasos",
-                            fontSize = 11.sp,
-                            color = SecondaryText
-                        )
-                    }
-
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "${userProfile?.certifiedHandoversCount ?: 0}",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = PrimaryText
-                        )
-                        Text(
-                            text = "Certificados",
-                            fontSize = 11.sp,
-                            color = SecondaryText
-                        )
-                    }
+                    ProfileStatItem(
+                        value = reputationFormatted,
+                        label = "Reputación",
+                        valueColor = ActionGreen
+                    )
+                    ProfileStatItem(
+                        value = "$totalHandovers",
+                        label = "Traspasos"
+                    )
+                    ProfileStatItem(
+                        value = "${userProfile?.certifiedHandoversCount ?: 0}",
+                        label = "Certificados"
+                    )
                 }
             }
 
-            // Options List
+            // Opciones del perfil
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
@@ -265,10 +198,15 @@ fun ProfileScreen(
                 border = BorderStroke(1.dp, BorderColor),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(0.dp)
-                ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    ProfileOptionItem(
+                        iconRes = R.drawable.ic_user_round,
+                        title = "Editar perfil",
+                        subtitle = "Nombre visible y zona",
+                        onClick = { onNavigateToRoute("edit_profile") }
+                    )
+
+                    HorizontalDivider(thickness = 1.dp, color = BorderColor)
 
                     ProfileOptionItem(
                         iconRes = R.drawable.ic_shield_check,
@@ -306,18 +244,27 @@ fun ProfileScreen(
 
                     HorizontalDivider(thickness = 1.dp, color = BorderColor)
 
+                    ProfileOptionItem(
+                        iconRes = R.drawable.ic_shield_check,
+                        title = "Privacidad y avisos",
+                        subtitle = "Notificaciones y visibilidad",
+                        onClick = { onNavigateToRoute("privacy_settings") }
+                    )
+
+                    HorizontalDivider(thickness = 1.dp, color = BorderColor)
+
+                    ProfileOptionItem(
+                        iconRes = R.drawable.ic_flag,
+                        title = "Centro de ayuda",
+                        subtitle = "Preguntas frecuentes y soporte",
+                        onClick = { onNavigateToRoute("help_center") }
+                    )
                 }
             }
 
-            // Logout Button
+            // Botón de cierre de sesión
             OutlinedButton(
-                onClick = {
-                    if (viewModel != null) {
-                        viewModel.logout(onLogoutClick)
-                    } else {
-                        onLogoutClick()
-                    }
-                },
+                onClick = { viewModel.logout(onLogoutClick) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp),
@@ -346,65 +293,5 @@ fun ProfileScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
         }
-    }
-}
-
-@Composable
-private fun ProfileOptionItem(
-    iconRes: Int,
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.weight(1f)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(ExitColor),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(id = iconRes),
-                    contentDescription = null,
-                    tint = ActionGreen,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = title,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = PrimaryText
-                )
-                Text(
-                    text = subtitle,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = SecondaryText
-                )
-            }
-        }
-
-        Icon(
-            painter = painterResource(id = R.drawable.ic_arrow_rigth),
-            contentDescription = null,
-            tint = SecondaryText,
-            modifier = Modifier.size(14.dp)
-        )
     }
 }

@@ -10,6 +10,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import com.example.securehandover.core.navigation.SecureHandoverNavGraph
 import com.example.securehandover.core.ui.theme.SecureHandoverTheme
+import com.example.securehandover.features.auth.data.datasource.AuthLocalDataSource
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.handleDeeplinks
@@ -20,6 +21,8 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var supabaseClient: SupabaseClient
+    @Inject
+    lateinit var authLocalDataSource: AuthLocalDataSource
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -33,7 +36,8 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize()
                 ) {
                     SecureHandoverNavGraph(
-                        supabaseClient = supabaseClient
+                        supabaseClient = supabaseClient,
+                        authLocalDataSource = authLocalDataSource
                     )
                 }
             }

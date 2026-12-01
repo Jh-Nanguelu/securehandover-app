@@ -4,19 +4,23 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.example.securehandover.R
+import com.example.securehandover.core.components.alerts.ErrorAlert
+import com.example.securehandover.core.components.badges.AppStatusTag
+import com.example.securehandover.core.components.buttons.AppButton
 import com.example.securehandover.core.components.headers.ScreenHeaderIndicator
-import com.example.securehandover.core.components.navigation.AppNavigationBar
-import com.example.securehandover.core.components.navigation.BottomNavItem
+import com.example.securehandover.core.components.inputs.AppTextField
 import com.example.securehandover.core.components.scaffold.AppScaffold
 import com.example.securehandover.core.ui.theme.*
 import com.example.securehandover.features.profile.presentation.viewmodel.ProfileViewModel
@@ -24,42 +28,40 @@ import com.example.securehandover.features.profile.presentation.viewmodel.Profil
 @Composable
 fun PaymentMethodsScreen(
     viewModel: ProfileViewModel = hiltViewModel(),
-    onBackClick: () -> Unit = {},
-    onNavigateToRoute: (String) -> Unit = {}
+    onBackClick: () -> Unit = {}
 ) {
     val methods by viewModel.paymentMethods.collectAsState()
     val isLoading by viewModel.paymentMethodsLoading.collectAsState()
     val error by viewModel.paymentMethodsError.collectAsState()
     val deletingId by viewModel.deletingPaymentMethodId.collectAsState()
+
     var brand by remember { mutableStateOf("") }
     var lastFour by remember { mutableStateOf("") }
     var holderName by remember { mutableStateOf("") }
     var token by remember { mutableStateOf("") }
 
-    LaunchedEffect(Unit) { viewModel.loadPaymentMethods() }
+    LaunchedEffect(Unit) {
+        viewModel.loadPaymentMethods()
+    }
 
-    val navItems = listOf(
-        BottomNavItem("explorar", "Explorar", painterResource(R.drawable.ic_compass)),
-        BottomNavItem("traspasos", "Traspasos", painterResource(R.drawable.ic_handshake)),
-        BottomNavItem("publicar", "Publicar", painterResource(R.drawable.ic_plus_circle)),
-        BottomNavItem("perfil", "Perfil", painterResource(R.drawable.ic_user_round))
-    )
-
-    AppScaffold(showBackButton = true, onBackClick = onBackClick, bottomBar = {
-        AppNavigationBar(navItems, "perfil", onNavigateToRoute)
-    }) { innerPadding ->
+    AppScaffold(
+        showBackButton = true,
+        onBackClick = onBackClick
+    ) { innerPadding ->
         Column(
-            modifier = Modifier.fillMaxSize().padding(innerPadding)
-                .verticalScroll(rememberScrollState()).padding(20.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            // Header Indicator
             ScreenHeaderIndicator(
                 stepTitle = "PERFIL / PAGOS",
                 showRoleBadge = false
             )
 
-            // Title & Subtitle
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = "Métodos de pago",
@@ -78,26 +80,25 @@ fun PaymentMethodsScreen(
                 )
             }
 
-            // Loading and Error States
-            if (isLoading) {
+            if (isLoading && methods.isEmpty()) {
                 CircularProgressIndicator(color = ActionGreen)
-            } else {
-                error?.let {
-                    Text(
-                        text = it,
-                        color = RiskText,
-                        fontSize = 13.sp
-                    )
-                }
             }
 
-            // Payment Methods List
+            if (error != null) {
+                ErrorAlert(
+                    title = "No se pudieron cargar",
+                    message = error.orEmpty(),
+                    iconPainter = painterResource(id = R.drawable.ic_flag)
+                )
+            }
+
             methods.forEach { method ->
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = SurfaceColor),
-                    border = BorderStroke(1.dp, BorderColor)
+                    border = BorderStroke(1.dp, BorderColor),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                 ) {
                     Column(
                         modifier = Modifier
@@ -105,11 +106,11 @@ fun PaymentMethodsScreen(
                             .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
+                        AppStatusTag(
                             text = "${method.type.ifBlank { "DEBITO" }} · ${if (method.isDefault) "Predeterminado" else "Guardado"}",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = ActionGreen
+                            containerColor = if (method.isDefault) ExitColor else Resume,
+                            contentColor = if (method.isDefault) ActionGreen else SecondaryText,
+                            cornerRadius = 8.dp
                         )
 
                         Text(
@@ -128,9 +129,15 @@ fun PaymentMethodsScreen(
                         OutlinedButton(
                             onClick = { viewModel.deletePaymentMethod(method.id) },
                             enabled = deletingId != method.id,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, BorderColor),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = RiskText)
                         ) {
-                            Text(if (deletingId == method.id) "Eliminando…" else "Eliminar")
+                            Text(
+                                text = if (deletingId == method.id) "Eliminando…" else "Eliminar",
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
                     }
                 }
@@ -144,12 +151,12 @@ fun PaymentMethodsScreen(
                 )
             }
 
-            // Add Payment Method Card
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = SurfaceColor),
-                border = BorderStroke(1.dp, BorderColor)
+                border = BorderStroke(1.dp, BorderColor),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
                 Column(
                     modifier = Modifier
@@ -164,42 +171,57 @@ fun PaymentMethodsScreen(
                         color = PrimaryText
                     )
 
-                    OutlinedTextField(
+                    AppTextField(
                         value = brand,
                         onValueChange = { brand = it },
-                        label = { Text("Marca") },
-                        modifier = Modifier.fillMaxWidth()
+                        label = "Marca",
+                        placeholder = "Ej. Visa, Mastercard"
                     )
 
-                    OutlinedTextField(
+                    AppTextField(
                         value = lastFour,
                         onValueChange = { if (it.length <= 4) lastFour = it.filter(Char::isDigit) },
-                        label = { Text("Últimos 4 dígitos") },
-                        modifier = Modifier.fillMaxWidth()
+                        label = "Últimos 4 dígitos",
+                        placeholder = "Ej. 4242",
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                     )
 
-                    OutlinedTextField(
+                    AppTextField(
                         value = holderName,
                         onValueChange = { holderName = it },
-                        label = { Text("Titular") },
-                        modifier = Modifier.fillMaxWidth()
+                        label = "Titular",
+                        placeholder = "Nombre en la tarjeta"
                     )
 
-                    OutlinedTextField(
+                    AppTextField(
                         value = token,
                         onValueChange = { token = it },
-                        label = { Text("Referencia/token local") },
-                        modifier = Modifier.fillMaxWidth()
+                        label = "Referencia/token local",
+                        placeholder = "Mínimo 4 caracteres"
                     )
 
-                    Button(
-                        onClick = { viewModel.addPaymentMethod(token, lastFour, brand, "DEBITO", holderName, methods.isEmpty()) },
-                        enabled = token.length >= 4 && lastFour.length == 4 && brand.length >= 2,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = ActionGreen)
-                    ) {
-                        Text("Guardar método")
-                    }
+                    AppButton(
+                        text = "Guardar método",
+                        onClick = {
+                            viewModel.addPaymentMethod(
+                                token.trim(),
+                                lastFour,
+                                brand.trim(),
+                                "DEBITO",
+                                holderName.trim(),
+                                methods.isEmpty()
+                            )
+                            brand = ""
+                            lastFour = ""
+                            holderName = ""
+                            token = ""
+                        },
+                        enabled = token.trim().length >= 4 && lastFour.length == 4 && brand.trim().length >= 2,
+                        containerColor = ActionGreen,
+                        contentColor = SurfaceColor,
+                        cornerRadius = 14.dp,
+                        height = 50.dp
+                    )
 
                     Text(
                         text = "Este dato no activa cobros ni escrow. Solo se guarda la referencia permitida por el backend.",
@@ -209,12 +231,17 @@ fun PaymentMethodsScreen(
                 }
             }
 
-            // Return to Profile Button
             OutlinedButton(
                 onClick = onBackClick,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
+                    .height(50.dp),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, BorderColor),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = SurfaceColor,
+                    contentColor = PrimaryText
+                )
             ) {
                 Text(
                     text = "Volver al perfil",
@@ -223,7 +250,7 @@ fun PaymentMethodsScreen(
                 )
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }

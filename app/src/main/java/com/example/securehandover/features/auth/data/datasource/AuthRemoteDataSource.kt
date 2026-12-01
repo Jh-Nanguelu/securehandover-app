@@ -165,13 +165,14 @@ class AuthRemoteDataSource @Inject constructor(
         return isVerified to status
     }
 
-    suspend fun upsertProfile(userId: String = "", email: String = "", username: String, phone: String = "") {
+    suspend fun upsertProfile(userId: String = "", email: String = "", username: String, phone: String = "", locationZone: String = "") {
         val payload = buildJsonObject {
             if (username.isNotBlank()) {
                 put("full_name", username)
                 put("visible_name", username)
             }
             if (phone.isNotBlank()) put("phone", phone)
+            if (locationZone.isNotBlank()) put("location_zone", locationZone)
         }
         val response = httpClient.patch("profile") {
             setBody(payload.toString())

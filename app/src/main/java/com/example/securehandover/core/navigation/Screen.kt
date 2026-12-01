@@ -28,7 +28,9 @@ sealed class Screen(val route: String) {
     object ProtocolStep4 : Screen("protocol_step_4/{handoverId}") {
         fun createRoute(handoverId: String) = "protocol_step_4/$handoverId"
     }
-    object ProtocolStep5 : Screen("protocol_step_5")
+    object ProtocolStep5 : Screen("protocol_step_5?handoverId={handoverId}") {
+        fun createRoute(handoverId: String = "") = "protocol_step_5?handoverId=$handoverId"
+    }
     object HandoversList : Screen("handovers_list")
     object CreateListing : Screen("create_listing")
     object ListingPreview : Screen("listing_preview")

@@ -91,12 +91,12 @@ class AuthRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun updateProfile(username: String, phone: String): Result<Unit> {
+    override suspend fun updateProfile(username: String, phone: String, locationZone: String): Result<Unit> {
         return try {
             val user = localDataSource.getUser()
             val userId = user?.id.orEmpty()
             val email = user?.email.orEmpty()
-            remoteDataSource.upsertProfile(userId, email, username, phone)
+            remoteDataSource.upsertProfile(userId, email, username, phone, locationZone)
             if (username.isNotBlank() && user != null) {
                 localDataSource.saveUser(user.copy(username = username))
             }

@@ -19,55 +19,30 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.securehandover.R
+import com.example.securehandover.core.components.badges.AppStatusTag
+import com.example.securehandover.core.components.buttons.AppButton
 import com.example.securehandover.core.components.headers.ScreenHeaderIndicator
-import com.example.securehandover.core.components.navigation.AppNavigationBar
-import com.example.securehandover.core.components.navigation.BottomNavItem
 import com.example.securehandover.core.components.scaffold.AppScaffold
 import com.example.securehandover.core.ui.theme.*
 import com.example.securehandover.features.home.presentation.components.CategoryChip
 
+private val HANDOVER_TABS = listOf("Activos (1)", "Finalizados (0)")
+
+private val PROTOCOL_STEPS = listOf(
+    "01  Ubicación de ambos en el punto",
+    "02  Autorización biométrica del vendedor",
+    "03  Escaneo y evidencia fotográfica",
+    "04  Firma de voz del comprador"
+)
+
 @Composable
 fun HandoversListScreen(
-    onBackClick: () -> Unit = {},
-    onContinueProtocolClick: () -> Unit = {},
-    onNavigateToRoute: (String) -> Unit = {}
+    onContinueProtocolClick: () -> Unit = {}
 ) {
-    var selectedTab by remember { mutableStateOf("Activos (1)") }
-    val tabs = listOf("Activos (1)", "Finalizados (0)")
-
-    val navItems = listOf(
-        BottomNavItem(
-            route = "explorar",
-            label = "Explorar",
-            selectedIcon = painterResource(id = R.drawable.ic_compass)
-        ),
-        BottomNavItem(
-            route = "traspasos",
-            label = "Traspasos",
-            selectedIcon = painterResource(id = R.drawable.ic_handshake)
-        ),
-        BottomNavItem(
-            route = "publicar",
-            label = "Publicar",
-            selectedIcon = painterResource(id = R.drawable.ic_plus_circle)
-        ),
-        BottomNavItem(
-            route = "perfil",
-            label = "Perfil",
-            selectedIcon = painterResource(id = R.drawable.ic_user_round)
-        )
-    )
+    var selectedTab by remember { mutableStateOf(HANDOVER_TABS.first()) }
 
     AppScaffold(
-        showBackButton = true,
-        onBackClick = onBackClick,
-        bottomBar = {
-            AppNavigationBar(
-                items = navItems,
-                currentRoute = "traspasos",
-                onNavigate = onNavigateToRoute
-            )
-        }
+        showBackButton = true
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -77,13 +52,11 @@ fun HandoversListScreen(
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            // Header Indicator
             ScreenHeaderIndicator(
                 stepTitle = "11 / TRASPASOS",
                 roleText = "Comprador"
             )
 
-            // Headline Title & Subtitle
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = "Cada trato, bajo control.",
@@ -102,12 +75,14 @@ fun HandoversListScreen(
                 )
             }
 
-            // Status Tabs (Activos vs Finalizados)
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(vertical = 2.dp)
             ) {
-                items(tabs) { tabText ->
+                items(
+                    items = HANDOVER_TABS,
+                    key = { it }
+                ) { tabText ->
                     CategoryChip(
                         text = tabText,
                         isSelected = tabText == selectedTab,
@@ -116,7 +91,6 @@ fun HandoversListScreen(
                 }
             }
 
-            // Main Active Handover Card
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
@@ -130,33 +104,13 @@ fun HandoversListScreen(
                         .padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    // Status Tag: Validación pendiente
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Resume)
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_border_flower),
-                                contentDescription = null,
-                                tint = SecondaryText,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = "Validación pendiente",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = SecondaryText
-                            )
-                        }
-                    }
+                    AppStatusTag(
+                        text = "Validación pendiente",
+                        iconPainter = painterResource(id = R.drawable.ic_border_flower),
+                        containerColor = Resume,
+                        contentColor = SecondaryText
+                    )
 
-                    // Product Details Row (Image + Title + Price + Code)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -201,7 +155,6 @@ fun HandoversListScreen(
                         }
                     }
 
-                    // Seller Verification Line
                     Text(
                         text = "Con Elena R. · Identidad verificada",
                         fontSize = 12.sp,
@@ -209,7 +162,6 @@ fun HandoversListScreen(
                         color = ActionGreen
                     )
 
-                    // Inner Meeting Card
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -250,7 +202,6 @@ fun HandoversListScreen(
                         }
                     }
 
-                    // Next Step Instruction
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
                             text = "Siguiente paso: validar ubicación",
@@ -268,39 +219,17 @@ fun HandoversListScreen(
                         )
                     }
 
-                    // Action Button: Ver cita y continuar
-                    Button(
+                    AppButton(
+                        text = "Ver cita y continuar",
                         onClick = onContinueProtocolClick,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = ActionGreen,
-                            contentColor = SurfaceColor
-                        )
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Text(
-                                text = "Ver cita y continuar",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_arrow_rigth),
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
+                        iconPainter = painterResource(id = R.drawable.ic_arrow_rigth),
+                        containerColor = ActionGreen,
+                        contentColor = SurfaceColor,
+                        cornerRadius = 14.dp
+                    )
                 }
             }
 
-            // Banner Card: Tu entrega, paso a paso
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -316,12 +245,7 @@ fun HandoversListScreen(
                         color = Color.White
                     )
 
-                    listOf(
-                        "01  Ubicación de ambos en el punto",
-                        "02  Autorización biométrica del vendedor",
-                        "03  Escaneo y evidencia fotográfica",
-                        "04  Firma de voz del comprador"
-                    ).forEach { stepText ->
+                    PROTOCOL_STEPS.forEach { stepText ->
                         Text(
                             text = stepText,
                             fontSize = 12.sp,
@@ -341,7 +265,6 @@ fun HandoversListScreen(
                 }
             }
 
-            // Section: Tus actas, en un solo lugar
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = "Tus actas, en un solo lugar",

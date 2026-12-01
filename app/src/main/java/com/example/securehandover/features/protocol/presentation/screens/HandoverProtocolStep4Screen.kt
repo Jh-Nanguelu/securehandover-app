@@ -50,6 +50,47 @@ fun HandoverProtocolStep4Screen(
     var audioFile by remember { mutableStateOf<File?>(null) }
     var recorded by remember { mutableStateOf(false) }
     var startedAt by remember { mutableStateOf(0L) }
+    var showFreezeDialog by remember { mutableStateOf(false) }
+    var freezeReason by remember { mutableStateOf("") }
+
+    if (showFreezeDialog) {
+        AlertDialog(
+            onDismissRequest = { showFreezeDialog = false },
+            title = { Text("Denunciar y congelar traspaso", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Describe el motivo del problema o incumplimiento:", fontSize = 13.sp)
+                    OutlinedTextField(
+                        value = freezeReason,
+                        onValueChange = { freezeReason = it },
+                        placeholder = { Text("Mínimo 10 caracteres...") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (freezeReason.trim().length >= 10) {
+                            viewModel.freeze(handoverId, freezeReason.trim()) {
+                                showFreezeDialog = false
+                                onReportFreezeClick()
+                            }
+                        }
+                    },
+                    enabled = freezeReason.trim().length >= 10 && !isLoading,
+                    colors = ButtonDefaults.buttonColors(containerColor = RiskText)
+                ) {
+                    Text("Congelar traspaso")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showFreezeDialog = false }) {
+                    Text("Cancelar")
+                }
+            }
+        )
+    }
 
     fun startRecording() {
         val file = File(context.cacheDir, "handover-${handoverId}-${System.currentTimeMillis()}.m4a")
@@ -103,7 +144,7 @@ fun HandoverProtocolStep4Screen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onReportFreezeClick() }
+                        .clickable { showFreezeDialog = true }
                         .padding(bottom = 12.dp, top = 2.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically

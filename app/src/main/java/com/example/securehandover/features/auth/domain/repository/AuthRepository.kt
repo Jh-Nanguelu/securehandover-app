@@ -15,5 +15,5 @@ interface AuthRepository {
     suspend fun getCurrentUser(): AuthDto?
     suspend fun getProfile(userId: String = "", email: String = ""): Result<ProfileDto?>
     suspend fun getIdentityStatus(): Result<Pair<Boolean, String>>
-    suspend fun updateProfile(username: String, phone: String = ""): Result<Unit>
+    suspend fun updateProfile(username: String, phone: String = "", locationZone: String = ""): Result<Unit>
 }

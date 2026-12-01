@@ -149,6 +149,19 @@ class HandoverRemoteDataSource @Inject constructor(
         return jsonResult(response.bodyAsText(), response.status.value, "No se pudo finalizar el traspaso")
     }
 
+    suspend fun submitReview(id: String, rating: Int, comment: String? = null) {
+        val response = httpClient.post("handovers/$id/review") {
+            setBody(buildJsonObject {
+                put("rating", rating)
+                comment?.takeIf { it.isNotBlank() }?.let { put("comment", it) }
+            }.toString())
+        }
+        val raw = response.bodyAsText()
+        if (!response.status.isSuccess()) {
+            throw IllegalStateException(parseError(raw, "No se pudo enviar la reseña"))
+        }
+    }
+
     private fun jsonResult(raw: String, status: Int, fallback: String): JsonData {
         val root = runCatching { json.parseToJsonElement(raw).jsonObject }.getOrNull()
         if (status !in 200..299) throw IllegalStateException(parseError(raw, fallback))

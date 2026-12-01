@@ -293,9 +293,9 @@ class AuthViewModel @Inject constructor(
         }
     }
 
-    fun updateProfile(username: String, phone: String = "", onComplete: () -> Unit = {}) {
+    fun updateProfile(username: String, phone: String = "", locationZone: String = "", onComplete: () -> Unit = {}) {
         viewModelScope.launch {
-            authRepository.updateProfile(username, phone)
+            authRepository.updateProfile(username, phone, locationZone)
                 .onSuccess {
                     loadProfile()
                     onComplete()

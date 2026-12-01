@@ -51,6 +51,47 @@ fun HandoverProtocolGpsScreen(
     val isLoading by viewModel.isLoading.collectAsState()
     val error by viewModel.error.collectAsState()
     var gpsMessage by remember { mutableStateOf<String?>(null) }
+    var showFreezeDialog by remember { mutableStateOf(false) }
+    var freezeReason by remember { mutableStateOf("") }
+
+    if (showFreezeDialog) {
+        AlertDialog(
+            onDismissRequest = { showFreezeDialog = false },
+            title = { Text("Denunciar y congelar traspaso", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Describe el motivo del problema o incumplimiento:", fontSize = 13.sp)
+                    OutlinedTextField(
+                        value = freezeReason,
+                        onValueChange = { freezeReason = it },
+                        placeholder = { Text("Mínimo 10 caracteres...") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (freezeReason.trim().length >= 10) {
+                            viewModel.freeze(handoverId, freezeReason.trim()) {
+                                showFreezeDialog = false
+                                onReportFreezeClick()
+                            }
+                        }
+                    },
+                    enabled = freezeReason.trim().length >= 10 && !isLoading,
+                    colors = ButtonDefaults.buttonColors(containerColor = RiskText)
+                ) {
+                    Text("Congelar traspaso")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showFreezeDialog = false }) {
+                    Text("Cancelar")
+                }
+            }
+        )
+    }
 
     fun validateCurrentLocation() {
         val fineGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -100,7 +141,7 @@ fun HandoverProtocolGpsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onReportFreezeClick() }
+                        .clickable { showFreezeDialog = true }
                         .padding(bottom = 12.dp, top = 2.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically

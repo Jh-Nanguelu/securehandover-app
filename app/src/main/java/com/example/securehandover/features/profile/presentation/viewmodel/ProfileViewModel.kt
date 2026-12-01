@@ -3,8 +3,10 @@ package com.example.securehandover.features.profile.presentation.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.securehandover.features.profile.data.DigitalCertificateDto
+import com.example.securehandover.features.profile.data.FaqDto
 import com.example.securehandover.features.profile.data.PaymentMethodDto
 import com.example.securehandover.features.profile.data.ProfileRemoteDataSource
+import com.example.securehandover.features.profile.data.UserPreferencesDto
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,6 +37,21 @@ class ProfileViewModel @Inject constructor(
 
     private val _deletingPaymentMethodId = MutableStateFlow<String?>(null)
     val deletingPaymentMethodId = _deletingPaymentMethodId.asStateFlow()
+
+    private val _preferences = MutableStateFlow<UserPreferencesDto?>(null)
+    val preferences = _preferences.asStateFlow()
+
+    private val _preferencesLoading = MutableStateFlow(false)
+    val preferencesLoading = _preferencesLoading.asStateFlow()
+
+    private val _preferencesError = MutableStateFlow<String?>(null)
+    val preferencesError = _preferencesError.asStateFlow()
+
+    private val _faqs = MutableStateFlow<List<FaqDto>>(emptyList())
+    val faqs = _faqs.asStateFlow()
+
+    private val _faqsLoading = MutableStateFlow(false)
+    val faqsLoading = _faqsLoading.asStateFlow()
 
     fun loadCertificates() {
         viewModelScope.launch {
@@ -89,6 +106,41 @@ class ProfileViewModel @Inject constructor(
                 _paymentMethodsError.value = it.message ?: "No se pudo guardar el método de pago"
             }
             _paymentMethodsLoading.value = false
+        }
+    }
+
+    fun loadPreferences() {
+        viewModelScope.launch {
+            _preferencesLoading.value = true
+            _preferencesError.value = null
+            runCatching { remoteDataSource.getPreferences() }
+                .onSuccess { _preferences.value = it }
+                .onFailure { _preferencesError.value = it.message }
+            _preferencesLoading.value = false
+        }
+    }
+
+    fun updatePreferences(notificationsEnabled: Boolean, onSuccess: () -> Unit = {}) {
+        viewModelScope.launch {
+            _preferencesLoading.value = true
+            _preferencesError.value = null
+            runCatching { remoteDataSource.updatePreferences(notificationsEnabled) }
+                .onSuccess {
+                    _preferences.value = it
+                    onSuccess()
+                }
+                .onFailure { _preferencesError.value = it.message ?: "No se pudieron actualizar tus preferencias" }
+            _preferencesLoading.value = false
+        }
+    }
+
+    fun loadFaqs(category: String? = null) {
+        viewModelScope.launch {
+            _faqsLoading.value = true
+            runCatching { remoteDataSource.getFaqs(category) }
+                .onSuccess { _faqs.value = it }
+                .onFailure { _faqs.value = emptyList() }
+            _faqsLoading.value = false
         }
     }
 }
