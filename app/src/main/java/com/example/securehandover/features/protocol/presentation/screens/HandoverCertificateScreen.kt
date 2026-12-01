@@ -14,7 +14,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -26,35 +25,43 @@ import com.example.securehandover.core.components.bars.GlobalBottomActionBar
 import com.example.securehandover.core.components.headers.ScreenHeaderIndicator
 import com.example.securehandover.core.components.scaffold.AppScaffold
 import com.example.securehandover.core.ui.theme.*
-import com.example.securehandover.features.handovers.presentation.viewmodel.HandoverViewModel
+import com.example.securehandover.features.protocol.presentation.viewmodel.ProtocolViewModel
 
 @Composable
 fun HandoverCertificateScreen(
     handoverId: String = "",
-    viewModel: HandoverViewModel = hiltViewModel(),
+    viewModel: ProtocolViewModel = hiltViewModel(),
     onBackClick: () -> Unit = {},
     onReturnHomeClick: () -> Unit = {}
 ) {
-    var rating by remember { mutableStateOf(5) }
+    val uiState by viewModel.uiState.collectAsState()
+    var rating by remember { mutableIntStateOf(5) }
     var ratingComment by remember { mutableStateOf("") }
-    val isLoading by viewModel.isLoading.collectAsState()
-    val error by viewModel.error.collectAsState()
+
+    LaunchedEffect(handoverId) {
+        viewModel.loadCertificateData(handoverId)
+    }
+
+    val counterpartName = uiState.handover?.counterpartName ?: "la contraparte"
+    val sellerName = uiState.handover?.sellerName ?: "el vendedor"
+    val certificateCode = uiState.certificate?.certificateCode
+        ?: uiState.handover?.handoverCode
+        ?: "HD-CERT-MX"
 
     AppScaffold(
         showBackButton = true,
         onBackClick = onBackClick,
         bottomBar = {
             GlobalBottomActionBar(
-                infoText = error ?: "Gracias por formar parte de un trato seguro.",
-                buttonText = if (isLoading) "Guardando…" else "Volver al inicio",
+                infoText = uiState.errorMessage ?: "Gracias por formar parte de un trato seguro.",
+                buttonText = if (uiState.isSubmitting) "Guardando…" else "Volver al inicio",
                 onButtonClick = {
-                    if (handoverId.isNotBlank()) {
-                        viewModel.submitReview(handoverId, rating, ratingComment) {
-                            onReturnHomeClick()
-                        }
-                    } else {
-                        onReturnHomeClick()
-                    }
+                    viewModel.submitReview(
+                        handoverId = handoverId,
+                        rating = rating,
+                        comment = ratingComment.trim().ifBlank { null },
+                        onCompleted = onReturnHomeClick
+                    )
                 }
             )
         }
@@ -67,13 +74,11 @@ fun HandoverCertificateScreen(
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            // Screen Header Indicator
             ScreenHeaderIndicator(
                 stepTitle = "10 / ACTA DIGITAL Y CALIFICACIÓN",
-                roleText = "Comprador"
+                roleText = uiState.handover?.roleLabel ?: "Comprador"
             )
 
-            // Success Certificate Banner Card
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -103,9 +108,8 @@ fun HandoverCertificateScreen(
                     )
 
                     Text(
-                        text = "El pago de $28,000 MXN ha sido liberado a Elena R.",
+                        text = "El pago de ${uiState.formattedAgreedAmount} ha sido liberado a $sellerName.",
                         fontSize = 13.sp,
-                        fontWeight = FontWeight.Normal,
                         color = SecondaryText,
                         textAlign = TextAlign.Center
                     )
@@ -120,7 +124,7 @@ fun HandoverCertificateScreen(
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
                         Text(
-                            text = "Acta Digital #HD-92841-MX",
+                            text = "Acta Digital #$certificateCode",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = ActionGreen
@@ -129,7 +133,6 @@ fun HandoverCertificateScreen(
                 }
             }
 
-            // Protocol Summary Breakdown Card
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
@@ -152,9 +155,9 @@ fun HandoverCertificateScreen(
 
                     listOf(
                         "Identidad de partes verificadas",
-                        "Ubicación GPS en rango (8 m)",
-                        "Biometría del vendedor confirmada",
-                        "Evidencia fotográfica (3 fotos)",
+                        "Ubicación GPS en punto acordado",
+                        "Inspección y autorización confirmadas",
+                        "Evidencia fotográfica cifrada",
                         "Firma de voz del comprador registrada"
                     ).forEach { proofItem ->
                         Row(
@@ -165,7 +168,6 @@ fun HandoverCertificateScreen(
                             Text(
                                 text = proofItem,
                                 fontSize = 12.sp,
-                                fontWeight = FontWeight.Normal,
                                 color = SecondaryText
                             )
                             Icon(
@@ -179,7 +181,6 @@ fun HandoverCertificateScreen(
                 }
             }
 
-            // Mutual Rating Card
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
@@ -195,14 +196,13 @@ fun HandoverCertificateScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "¿Cómo fue tu experiencia con Elena R.?",
+                        text = "¿Cómo fue tu experiencia con $counterpartName?",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = PrimaryText,
                         textAlign = TextAlign.Center
                     )
 
-                    // 5 Rating Stars
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -221,7 +221,6 @@ fun HandoverCertificateScreen(
 
                     Spacer(modifier = Modifier.height(2.dp))
 
-                    // Optional comment input
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -237,7 +236,6 @@ fun HandoverCertificateScreen(
                             onValueChange = { ratingComment = it },
                             textStyle = LocalTextStyle.current.copy(
                                 fontSize = 12.sp,
-                                fontWeight = FontWeight.Normal,
                                 color = ActionGreen
                             ),
                             singleLine = true,
@@ -247,7 +245,6 @@ fun HandoverCertificateScreen(
                                     Text(
                                         text = "Escribe un comentario público opcional...",
                                         fontSize = 12.sp,
-                                        fontWeight = FontWeight.Normal,
                                         color = SecondaryText
                                     )
                                 }

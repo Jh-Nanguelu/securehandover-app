@@ -187,8 +187,15 @@ fun NavGraphBuilder.authGraph(navController: NavController) {
     composable(route = Screen.HandoversList.route) {
         RealHandoversScreen(
             onBackClick = { safePop() },
-            onContinueProtocolClick = { handoverId ->
-                navController.navigate(Screen.HandoverProtocolGps.createRoute(handoverId))
+            onContinueProtocolClick = { handoverId, currentStep, status ->
+                val targetRoute = when {
+                    status == "completed" -> Screen.ProtocolStep5.createRoute(handoverId)
+                    currentStep <= 1 -> Screen.HandoverProtocolGps.createRoute(handoverId)
+                    currentStep == 2 -> Screen.ProtocolStep2.createRoute(handoverId)
+                    currentStep == 3 -> Screen.ProtocolStep3.createRoute(handoverId)
+                    else -> Screen.ProtocolStep4.createRoute(handoverId)
+                }
+                navController.navigate(targetRoute)
             }
         )
     }

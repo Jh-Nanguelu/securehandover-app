@@ -33,7 +33,7 @@ import java.util.Locale
 fun RealHandoversScreen(
     viewModel: HandoverViewModel = hiltViewModel(),
     onBackClick: () -> Unit = {},
-    onContinueProtocolClick: (String) -> Unit = {}
+    onContinueProtocolClick: (handoverId: String, currentStep: Int, status: String) -> Unit = { _, _, _ -> }
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val currencyFormatter = remember {
@@ -153,7 +153,7 @@ fun RealHandoversScreen(
                                 formatMxn = formatMxn,
                                 onAcceptClick = {
                                     viewModel.acceptOffer(offer.id) { handoverId ->
-                                        onContinueProtocolClick(handoverId)
+                                        onContinueProtocolClick(handoverId, 1, "active")
                                     }
                                 },
                                 onRejectClick = { viewModel.rejectOffer(offer.id) }
@@ -174,7 +174,13 @@ fun RealHandoversScreen(
                                 handover = handover,
                                 isCompleted = false,
                                 formatMxn = formatMxn,
-                                onContinueClick = { onContinueProtocolClick(handover.id) }
+                                onContinueClick = {
+                                    onContinueProtocolClick(
+                                        handover.id,
+                                        handover.currentStep,
+                                        handover.status
+                                    )
+                                }
                             )
                         }
                     }

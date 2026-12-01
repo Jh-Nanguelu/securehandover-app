@@ -100,6 +100,8 @@ dependencies {
     implementation(libs.mlkit.face.detection)
     implementation(libs.mlkit.text.recognition)
     implementation(libs.mlkit.barcode.scanning)
+
+    implementation(libs.osmdroid.android)
 }
 
 configurations.all {

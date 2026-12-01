@@ -1,0 +1,42 @@
+package com.example.securehandover.features.protocol.domain.model
+
+data class ProtocolHandover(
+    val id: String,
+    val handoverCode: String,
+    val role: String,
+    val currentStep: Int,
+    val status: String,
+    val meetingPoint: ProtocolMeetingPoint,
+    val buyerGpsVerified: Boolean,
+    val sellerGpsVerified: Boolean,
+    val listingTitle: String,
+    val listingImageUrl: String?,
+    val listingPriceMxn: Double,
+    val agreedAmountMxn: Double,
+    val paymentMethod: String,
+    val buyerName: String,
+    val buyerVerified: Boolean,
+    val sellerName: String,
+    val sellerVerified: Boolean
+) {
+    val isSeller: Boolean get() = role == "seller"
+    val roleLabel: String get() = if (isSeller) "Vendedor" else "Comprador"
+    val counterpartName: String get() = if (isSeller) buyerName else sellerName
+}
+
+data class ProtocolMeetingPoint(
+    val name: String,
+    val lat: Double,
+    val lng: Double,
+    val scheduledAt: String?
+)
+
+data class DigitalCertificate(
+    val id: String,
+    val handoverId: String,
+    val certificateCode: String,
+    val certificateHash: String,
+    val signedPdfUrl: String?,
+    val issuedAt: String,
+    val viewerRole: String
+)
