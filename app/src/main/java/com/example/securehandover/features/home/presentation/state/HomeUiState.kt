@@ -7,5 +7,7 @@ data class HomeUiState(
     val listings: List<Listing> = emptyList(),
     val selectedCategory: String = "Todo",
     val searchQuery: String = "",
+    val currentLocationZone: String? = null,
+    val isResolvingLocation: Boolean = false,
     val errorMessage: String? = null
 )

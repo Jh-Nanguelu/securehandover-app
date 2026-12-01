@@ -98,29 +98,4 @@ class AuthLocalDataSource @Inject constructor(
             preferences.remove(REFRESH_TOKEN_KEY)
         }
     }
-
-    suspend fun isFavorite(listingId: String): Boolean {
-        val preferences = dataStore.data.first()
-        val favorites = preferences[stringPreferencesKey("favorite_listing_ids")]
-            ?.split('|')?.filter { it.isNotBlank() }.orEmpty()
-        return listingId in favorites
-    }
-
-    suspend fun toggleFavorite(listingId: String): Boolean {
-        val key = stringPreferencesKey("favorite_listing_ids")
-        var isFavorite = false
-        dataStore.edit { preferences ->
-            val favorites = preferences[key]?.split('|')?.filter { it.isNotBlank() }?.toMutableSet()
-                ?: mutableSetOf()
-            isFavorite = if (favorites.contains(listingId)) {
-                favorites.remove(listingId)
-                false
-            } else {
-                favorites.add(listingId)
-                true
-            }
-            preferences[key] = favorites.joinToString("|")
-        }
-        return isFavorite
-    }
 }

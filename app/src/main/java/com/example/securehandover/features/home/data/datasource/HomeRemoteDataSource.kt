@@ -7,11 +7,13 @@ import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import javax.inject.Inject
 
@@ -26,12 +28,13 @@ class HomeRemoteDataSource @Inject constructor(
         offset: Int = 0
     ): List<ListingDto> {
         return try {
+            val cleanSearch = search?.trim()
             val response = httpClient.get("listings") {
                 if (!category.isNullOrBlank() && category != "Todo") {
                     parameter("category", category)
                 }
-                if (!search.isNullOrBlank()) {
-                    parameter("search", search)
+                if (!cleanSearch.isNullOrBlank()) {
+                    parameter("search", cleanSearch)
                 }
                 parameter("limit", limit)
                 parameter("offset", offset)
@@ -68,34 +71,13 @@ class HomeRemoteDataSource @Inject constructor(
         }
     }
 
-    suspend fun postQuestion(listingId: String, question: String): Boolean {
-        return try {
-            val response = httpClient.post("listings/$listingId/questions") {
-                setBody(mapOf("question" to question))
-            }
-            response.status.isSuccess()
-        } catch (e: Exception) {
-            e.printStackTrace()
-            false
-        }
-    }
-
-    suspend fun answerQuestion(questionId: String, answer: String): Boolean {
-        return try {
-            val response = httpClient.post("listings/questions/$questionId/answer") {
-                setBody(buildJsonObject { put("answer", answer) }.toString())
-            }
-            response.status.isSuccess()
-        } catch (e: Exception) {
-            e.printStackTrace()
-            false
-        }
-    }
-
     suspend fun askQuestion(listingId: String, question: String) {
         val response = httpClient.post("listings/$listingId/questions") {
-            setBody(buildJsonObject { put("question", question) }.toString())
+            contentType(ContentType.Application.Json)
+            setBody(buildJsonObject { put("question", question.trim()) }.toString())
         }
-        if (!response.status.isSuccess()) throw IllegalStateException("No se pudo publicar la pregunta")
+        if (!response.status.isSuccess()) {
+            throw IllegalStateException("No se pudo publicar la pregunta")
+        }
     }
 }
