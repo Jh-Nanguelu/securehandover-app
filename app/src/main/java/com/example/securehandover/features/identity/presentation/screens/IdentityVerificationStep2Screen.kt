@@ -2,7 +2,6 @@ package com.example.securehandover.features.identity.presentation.screens
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -13,89 +12,138 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import com.example.securehandover.R
 import com.example.securehandover.core.components.bars.GlobalBottomActionBar
 import com.example.securehandover.core.components.headers.ScreenHeaderIndicator
 import com.example.securehandover.core.components.scaffold.AppScaffold
 import com.example.securehandover.core.ui.theme.*
+import com.example.securehandover.features.identity.presentation.components.LiveBiometricCameraView
 import com.example.securehandover.features.identity.presentation.viewmodel.IdentityViewModel
-import java.io.ByteArrayOutputStream
-import androidx.compose.ui.platform.LocalContext
 
 @Composable
 fun IdentityVerificationStep2Screen(
-    viewModel: IdentityViewModel = hiltViewModel(),
+    viewModel: IdentityViewModel,
     onBackClick: () -> Unit = {},
-    onSubmitted: () -> Unit = {}
+    onVerifiedSuccess: () -> Unit = {}
 ) {
-    val selfie by viewModel.selfieImage.collectAsState()
-    val isSubmitting by viewModel.isSubmitting.collectAsState()
-    val error by viewModel.error.collectAsState()
-    val submitted by viewModel.submitted.collectAsState()
-
-    fun Bitmap.asJpeg(): ByteArray = ByteArrayOutputStream().use { stream ->
-        compress(Bitmap.CompressFormat.JPEG, 90, stream)
-        stream.toByteArray()
-    }
-
-    val selfieLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
-        if (bitmap != null) viewModel.setSelfie(bitmap.asJpeg())
-    }
-
     val context = LocalContext.current
-    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) selfieLauncher.launch(null)
+    val uiState by viewModel.uiState.collectAsState()
+
+    var hasCameraPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                    PackageManager.PERMISSION_GRANTED
+        )
     }
 
-    LaunchedEffect(submitted) { if (submitted) onSubmitted() }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasCameraPermission = granted
+    }
 
-    AppScaffold(showBackButton = true, onBackClick = onBackClick, bottomBar = {
-        GlobalBottomActionBar(
-            infoText = if (error != null) error!! else if (submitted) "Solicitud enviada." else "Permite el acceso a la cámara.",
-            buttonText = if (isSubmitting) "Enviando…" else if (selfie == null) "Capturar selfie" else "Enviar a revisión",
-            onButtonClick = {
-                if (selfie == null) {
-                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-                        selfieLauncher.launch(null)
-                    } else {
-                        cameraPermission.launch(Manifest.permission.CAMERA)
-                    }
-                } else {
-                    viewModel.submit()
-                }
-            }
-        )
-    }) { innerPadding ->
-        Column(Modifier.fillMaxSize().padding(innerPadding).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            ScreenHeaderIndicator("04 / IDENTIDAD · PASO 2 DE 2", roleText = "Comprador")
-            Text("Confirma que eres tú.", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = PrimaryText)
-            Text("Toma una selfie en vivo con buena iluminación y sin lentes oscuros.", fontSize = 13.sp, color = SecondaryText)
+    LaunchedEffect(uiState.isVerified) {
+        if (uiState.isVerified) {
+            onVerifiedSuccess()
+        }
+    }
 
-            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = SurfaceColor), border = BorderStroke(1.dp, BorderColor)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(if (selfie == null) "Selfie pendiente" else "Selfie capturada", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = if (selfie == null) SecondaryText else ActionGreen)
-                    OutlinedButton(onClick = {
-                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) selfieLauncher.launch(null)
-                        else cameraPermission.launch(Manifest.permission.CAMERA)
-                    }, modifier = Modifier.fillMaxWidth(), enabled = !isSubmitting) {
-                        Icon(painterResource(R.drawable.ic_camera), null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Abrir cámara")
+    AppScaffold(
+        showBackButton = true,
+        onBackClick = onBackClick,
+        bottomBar = {
+            GlobalBottomActionBar(
+                infoText = uiState.errorMessage
+                    ?: if (uiState.isSubmitting) "Validando documentos en el servidor…" else "Sigue las instrucciones en pantalla.",
+                buttonText = when {
+                    uiState.isSubmitting -> "Verificando…"
+                    uiState.errorMessage != null -> "Reintentar"
+                    else -> "Validación automática"
+                },
+                onButtonClick = {
+                    if (uiState.errorMessage != null) {
+                        if (uiState.selfieImage != null) viewModel.submitVerification()
+                        else viewModel.retrySelfie()
                     }
                 }
+            )
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            ScreenHeaderIndicator(
+                stepTitle = "04 / IDENTIDAD · PASO 2 DE 2",
+                roleText = "Comprador"
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Confirma que eres tú.",
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = PrimaryText
+                )
+                Text(
+                    text = "Realiza los movimientos solicitados dentro del óvalo; capturaremos tu selfie al instante.",
+                    fontSize = 13.sp,
+                    color = SecondaryText
+                )
             }
 
-            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = ExitColor), border = BorderStroke(1.dp, BorderColor)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("¿Qué sucede después?", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = PrimaryText)
-                    Text("Las imágenes se suben a Supabase Storage privado y la solicitud queda en estado “in_review”. No se considera verificada hasta que el backend reporte is_verified=true.", fontSize = 12.sp, color = SecondaryText)
+            if (hasCameraPermission) {
+                LiveBiometricCameraView(
+                    useFrontCamera = true,
+                    isOvalGuide = true,
+                    feedbackText = uiState.liveFeedback,
+                    isCompleted = uiState.selfieImage != null,
+                    onFrameAnalyzed = viewModel::onSelfieFrameCaptured
+                )
+            } else {
+                OutlinedButton(
+                    onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Permitir acceso a cámara frontal")
                 }
             }
-            Spacer(Modifier.height(16.dp))
+
+            if (uiState.errorMessage != null) {
+                Text(text = uiState.errorMessage.orEmpty(), color = RiskText, fontSize = 12.sp)
+            }
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = ExitColor),
+                border = BorderStroke(1.dp, BorderColor)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "Verificación biométrica instantánea",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = PrimaryText
+                    )
+                    Text(
+                        text = "Comprobamos prueba de vida en tiempo real y validamos tu INE automáticamente para que puedas ofertar de inmediato.",
+                        fontSize = 12.sp,
+                        color = SecondaryText
+                    )
+                }
+            }
         }
     }
 }

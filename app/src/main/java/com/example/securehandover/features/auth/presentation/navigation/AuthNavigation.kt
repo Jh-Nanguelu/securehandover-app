@@ -346,7 +346,7 @@ fun NavGraphBuilder.authGraph(navController: NavController) {
         IdentityVerificationStep1Screen(
             viewModel = identityViewModel,
             onBackClick = { safePop() },
-            onScanIneClick = { navController.navigate(Screen.IdentityStep2.route) }
+            onContinueToSelfie = { navController.navigate(Screen.IdentityStep2.route) }
         )
     }
 
@@ -359,13 +359,26 @@ fun NavGraphBuilder.authGraph(navController: NavController) {
         } else {
             hiltViewModel()
         }
+
         IdentityVerificationStep2Screen(
             viewModel = identityViewModel,
             onBackClick = { safePop() },
-            onSubmitted = {
-                navController.navigate(Screen.IdentitySecurity.route) {
-                    popUpTo(Screen.Profile.route) { inclusive = false }
-                    launchSingleTop = true
+            onVerifiedSuccess = {
+                val pendingListingId = runCatching {
+                    navController.getBackStackEntry(Screen.ProductDetail.route)
+                        .arguments?.getString("listingId")
+                }.getOrNull()
+
+                if (!pendingListingId.isNullOrBlank()) {
+                    navController.navigate(Screen.MakeOffer.createRoute(pendingListingId)) {
+                        popUpTo(Screen.IdentityStep1.route) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                } else {
+                    navController.navigate(Screen.IdentitySecurity.route) {
+                        popUpTo(Screen.IdentityStep1.route) { inclusive = true }
+                        launchSingleTop = true
+                    }
                 }
             }
         )
