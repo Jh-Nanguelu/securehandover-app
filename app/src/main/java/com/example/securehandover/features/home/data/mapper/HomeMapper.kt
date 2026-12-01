@@ -14,7 +14,7 @@ fun ListingDto.toDomain(): Listing {
         condition = condition,
         description = description,
         priceMxn = priceMxn,
-        locationZone = locationZone.orEmpty().ifBlank { "Roma Norte, CDMX" },
+        locationZone = locationZone.orEmpty(),
         status = status,
         imageUrls = resolvedImageUrls,
         createdAt = createdAt,

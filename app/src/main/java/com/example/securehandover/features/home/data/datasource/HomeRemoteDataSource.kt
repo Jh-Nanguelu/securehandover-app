@@ -54,30 +54,4 @@ class HomeRemoteDataSource @Inject constructor(
             emptyList()
         }
     }
-
-    suspend fun getListingById(id: String): ListingDto? {
-        return try {
-            val response = httpClient.get("listings/$id")
-            if (!response.status.isSuccess()) return null
-
-            val rawJson = response.bodyAsText()
-            val root = json.parseToJsonElement(rawJson).jsonObject
-            val dataElement = root["data"] ?: return null
-
-            json.decodeFromJsonElement<ListingDto>(dataElement)
-        } catch (e: Exception) {
-            e.printStackTrace()
-            null
-        }
-    }
-
-    suspend fun askQuestion(listingId: String, question: String) {
-        val response = httpClient.post("listings/$listingId/questions") {
-            contentType(ContentType.Application.Json)
-            setBody(buildJsonObject { put("question", question.trim()) }.toString())
-        }
-        if (!response.status.isSuccess()) {
-            throw IllegalStateException("No se pudo publicar la pregunta")
-        }
-    }
 }

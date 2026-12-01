@@ -8,8 +8,6 @@ import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.securehandover.features.home.data.datasource.HomeLocalDataSource
-import com.example.securehandover.features.home.data.datasource.HomeRemoteDataSource
-import com.example.securehandover.features.home.domain.model.Listing
 import com.example.securehandover.features.home.domain.usecase.GetListingsUseCase
 import com.example.securehandover.features.home.presentation.state.HomeUiState
 import com.google.android.gms.location.LocationServices
@@ -37,7 +35,6 @@ class HomeViewModel @Inject constructor(
     @ApplicationContext private val appContext: Context,
     private val getListingsUseCase: GetListingsUseCase,
     private val localDataSource: HomeLocalDataSource,
-    private val remoteDataSource: HomeRemoteDataSource
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -46,15 +43,6 @@ class HomeViewModel @Inject constructor(
         )
     )
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
-
-    private val _selectedListing = MutableStateFlow<Listing?>(null)
-    val selectedListing: StateFlow<Listing?> = _selectedListing.asStateFlow()
-
-    private val _isDetailLoading = MutableStateFlow(false)
-    val isDetailLoading: StateFlow<Boolean> = _isDetailLoading.asStateFlow()
-
-    private val _detailError = MutableStateFlow<String?>(null)
-    val detailError: StateFlow<String?> = _detailError.asStateFlow()
 
     private val _favoriteIds = MutableStateFlow<Set<String>>(emptySet())
     val favoriteIds: StateFlow<Set<String>> = _favoriteIds.asStateFlow()
@@ -139,7 +127,7 @@ class HomeViewModel @Inject constructor(
                 }
 
                 if (location != null) {
-                    val savedCoords = localDataSource.getSavedLocationCoords()
+                    val savedCoords = localDataSource.getSavedLocationCords()
                     val savedZone = localDataSource.getSavedLocationZone()
 
                     val movedSignificantly = if (savedCoords != null) {
@@ -201,40 +189,12 @@ class HomeViewModel @Inject constructor(
             }.getOrNull()
         }
 
-    fun loadListingById(id: String) {
-        viewModelScope.launch {
-            _isDetailLoading.value = true
-            _detailError.value = null
-            _selectedListing.value = null
-            getListingsUseCase.getListingById(id)
-                .onSuccess { listing ->
-                    _selectedListing.value = listing
-                    if (listing == null) _detailError.value = "No se encontró esta publicación."
-                }
-                .onFailure { error ->
-                    _detailError.value = error.message ?: "No se pudo cargar la publicación."
-                }
-            _isDetailLoading.value = false
-        }
-    }
-
     fun toggleFavorite(listingId: String) {
         viewModelScope.launch {
             val isFavorite = localDataSource.toggleFavorite(listingId)
             _favoriteIds.update { current ->
                 if (isFavorite) current + listingId else current - listingId
             }
-        }
-    }
-
-    fun askQuestion(listingId: String, question: String, onResult: (String?) -> Unit) {
-        viewModelScope.launch {
-            runCatching { remoteDataSource.askQuestion(listingId, question) }
-                .onSuccess {
-                    loadListingById(listingId)
-                    onResult(null)
-                }
-                .onFailure { onResult(it.message ?: "No se pudo enviar la pregunta") }
         }
     }
 }

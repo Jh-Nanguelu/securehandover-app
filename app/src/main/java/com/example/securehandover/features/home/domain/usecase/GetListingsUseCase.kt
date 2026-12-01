@@ -13,6 +13,4 @@ class GetListingsUseCase @Inject constructor(
     ): Result<List<Listing>> {
         return repository.getListings(category = category, search = search)
     }
-
-    suspend fun getListingById(id: String): Result<Listing?> = repository.getListingById(id)
 }

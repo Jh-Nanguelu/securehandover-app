@@ -21,13 +21,4 @@ class HomeRepositoryImpl @Inject constructor(
             Result.failure(e)
         }
     }
-
-    override suspend fun getListingById(id: String): Result<Listing?> {
-        return try {
-            val dto = remoteDataSource.getListingById(id)
-            Result.success(dto?.toDomain())
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
 }

@@ -6,7 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -31,52 +32,55 @@ import com.example.securehandover.core.ui.theme.*
 import com.example.securehandover.features.product.presentation.components.PublicQuestionItem
 import com.example.securehandover.features.product.presentation.components.QuestionData
 import com.example.securehandover.features.product.presentation.components.SellerCard
-import com.example.securehandover.features.home.presentation.viewmodel.HomeViewModel
-import com.example.securehandover.features.auth.presentation.viewmodel.AuthViewModel
+import com.example.securehandover.features.product.presentation.viewmodel.ProductViewModel
 import kotlinx.coroutines.launch
 
 @Composable
 fun ProductDetailScreen(
     listingId: String,
-    viewModel: HomeViewModel = hiltViewModel(),
-    authViewModel: AuthViewModel = hiltViewModel(),
+    viewModel: ProductViewModel = hiltViewModel(),
     onBackClick: () -> Unit = {},
     onMakeOfferClick: () -> Unit = {}
 ) {
-    val listing by viewModel.selectedListing.collectAsState()
-    val isLoading by viewModel.isDetailLoading.collectAsState()
-    val errorMessage by viewModel.detailError.collectAsState()
+    val uiState by viewModel.uiState.collectAsState()
+    val product = uiState.product
+
     var questionInput by remember { mutableStateOf("") }
+    val replyInputs = remember { mutableStateMapOf<String, String>() }
     val scrollState = rememberScrollState()
     val coroutineScope = rememberCoroutineScope()
 
-    val questions = listing?.questions.orEmpty().map { question ->
-        QuestionData(
-            id = question.id,
-            userNameAndTime = question.askerName,
-            questionText = question.question,
-            sellerNameTag = "${listing?.seller?.visibleName ?: "Vendedor"} · Vendedor",
-            sellerResponseText = question.answer
-        )
+    val resolvedLocation = remember(product) {
+        val sellerZone = product?.seller?.locationZone?.trim().orEmpty()
+        val listingZone = product?.locationZone?.trim().orEmpty()
+        val candidates = listOf(sellerZone, listingZone).filter { it.isNotBlank() }
+
+        candidates.firstOrNull { !it.equals("Roma Norte, CDMX", ignoreCase = true) }
+            ?: candidates.firstOrNull()
+            ?: "Ubicación aproximada"
     }
 
-    val userProfile by authViewModel.userProfile.collectAsState()
-    var questionError by remember { mutableStateOf<String?>(null) }
+    val questions = remember(product) {
+        product?.questions.orEmpty().map { question ->
+            QuestionData(
+                id = question.id,
+                userNameAndTime = question.askerName,
+                questionText = question.question,
+                sellerNameTag = "${product?.seller?.visibleName ?: "Vendedor"} · Vendedor",
+                sellerResponseText = question.answer
+            )
+        }
+    }
 
     LaunchedEffect(listingId) {
-        viewModel.loadListingById(listingId)
-    }
-
-    LaunchedEffect(Unit) {
-        authViewModel.loadProfile()
+        viewModel.loadProduct(listingId)
     }
 
     AppScaffold(
         showBackButton = true,
         onBackClick = onBackClick,
         bottomBar = {
-            val isOwner = listing?.sellerId == userProfile?.id
-            if (isOwner) {
+            if (uiState.isOwner) {
                 GlobalBottomActionBar(
                     infoText = "Esta publicación es tuya.",
                     buttonText = "Volver",
@@ -84,7 +88,7 @@ fun ProductDetailScreen(
                 )
             } else {
                 GlobalBottomActionBar(
-                    infoText = "Verifica la identidad antes de comprar.",
+                    infoText = "Verifica tu identidad antes de comprar o vender.",
                     buttonText = "Hacer una oferta",
                     onButtonClick = onMakeOfferClick
                 )
@@ -100,32 +104,51 @@ fun ProductDetailScreen(
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Reusable Screen Header Indicator (02 / DETALLE DEL PRODUCTO + Comprador badge)
             ScreenHeaderIndicator(
                 stepTitle = "02 / DETALLE DEL PRODUCTO",
-                roleText = "Comprador"
+                roleText = if (uiState.isOwner) "Vendedor" else "Comprador"
             )
 
-            // Product Name
             Text(
-                text = listing?.title ?: if (isLoading) "Cargando publicación..." else "Publicación",
+                text = product?.title ?: if (uiState.isLoading) "Cargando publicación..." else "Publicación",
                 fontSize = 26.sp,
                 fontWeight = FontWeight.Normal,
                 color = PrimaryText,
                 lineHeight = 30.sp
             )
 
-            if (!listing?.imageUrls.isNullOrEmpty()) {
+            val images = product?.imageUrls.orEmpty()
+            if (images.isNotEmpty()) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(listing!!.imageUrls) { imageUrl ->
-                        AsyncImage(
-                            model = imageUrl,
-                            contentDescription = listing?.title,
+                    itemsIndexed(images) { index, imageUrl ->
+                        Box(
                             modifier = Modifier
                                 .size(320.dp, 240.dp)
-                                .clip(RoundedCornerShape(20.dp)),
-                            contentScale = androidx.compose.ui.layout.ContentScale.Crop
-                        )
+                                .clip(RoundedCornerShape(20.dp))
+                        ) {
+                            AsyncImage(
+                                model = imageUrl,
+                                contentDescription = product?.title,
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
+                            )
+
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(10.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color.White.copy(alpha = 0.92f))
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = "${index + 1} / ${images.size} fotos",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = PrimaryText
+                                )
+                            }
+                        }
                     }
                 }
             } else {
@@ -146,17 +169,16 @@ fun ProductDetailScreen(
                 }
             }
 
-            if (errorMessage != null) {
-                Text(text = errorMessage.orEmpty(), color = RiskText, fontSize = 13.sp)
+            if (uiState.errorMessage != null) {
+                Text(text = uiState.errorMessage.orEmpty(), color = RiskText, fontSize = 13.sp)
             }
 
-            // Price and Currency Indicator Row
             Row(
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = listing?.let { "$${it.priceMxn.toInt()}" } ?: "—",
+                    text = product?.let { "$${it.priceMxn.toInt()}" } ?: "—",
                     fontSize = 26.sp,
                     fontWeight = FontWeight.Normal,
                     color = PrimaryText
@@ -170,62 +192,90 @@ fun ProductDetailScreen(
                 )
             }
 
-            // Badges Row: Condition, Body Only, Distance
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Resume)
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        text = listing?.condition ?: "",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = SecondaryText
-                    )
+                if (!product?.condition.isNullOrBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Resume)
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = product?.condition.orEmpty(),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = SecondaryText
+                        )
+                    }
+                }
+
+                if (!product?.category.isNullOrBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Resume)
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = product?.category.orEmpty(),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = SecondaryText
+                        )
+                    }
                 }
 
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(Resume)
+                        .background(ActionGreen.copy(alpha = 0.1f))
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
                     Text(
-                        text = listing?.category ?: "",
+                        text = resolvedLocation,
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = SecondaryText
+                        fontWeight = FontWeight.Medium,
+                        color = ActionGreen
                     )
                 }
-
             }
 
-            // Product Description
             Text(
-                text = listing?.description.orEmpty(),
+                text = product?.description.orEmpty(),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Normal,
                 color = SecondaryText,
                 lineHeight = 18.sp
             )
 
-            // Seller Card Component
+            val seller = product?.seller
+            val ratingText = if (
+                seller != null &&
+                seller.certifiedHandoversCount > 0 &&
+                (seller.reputationRating ?: 0.0) > 0.0
+            ) {
+                "${"%.1f".format(seller.reputationRating)} / 5"
+            } else {
+                "Sin reseñas"
+            }
+
             SellerCard(
-                sellerInitials = listing?.seller?.visibleName?.take(2)?.uppercase() ?: "",
-                sellerName = listing?.seller?.visibleName ?: "Vendedor",
-                memberSinceAndLocation = listing?.seller?.locationZone ?: listing?.locationZone.orEmpty(),
-                rating = listing?.seller?.reputationRating?.let { "${"%.1f".format(it)} / 5" } ?: "Sin reseñas",
-                certifiedDeliveriesCount = "${listing?.seller?.certifiedHandoversCount ?: 0} entregas certificadas",
-                highlightsText = "Publicación verificada por SecureHandover",
-                isCertified = listing?.seller?.isIdentityVerified == true
+                sellerInitials = seller?.visibleName?.take(2)?.uppercase().orEmpty(),
+                sellerName = seller?.visibleName ?: "Vendedor",
+                memberSinceAndLocation = resolvedLocation,
+                rating = ratingText,
+                certifiedDeliveriesCount = "${seller?.certifiedHandoversCount ?: 0} entregas certificadas",
+                highlightsText = if (seller?.isIdentityVerified == true) {
+                    "Identidad verificada por SecureHandover"
+                } else {
+                    "Vendedor registrado en SecureHandover"
+                },
+                isCertified = seller?.isIdentityVerified == true
             )
 
-            // Public Questions Section Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -246,77 +296,164 @@ fun ProductDetailScreen(
                 )
             }
 
-            // List of Public Questions
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 questions.forEach { question ->
-                    PublicQuestionItem(question = question)
-                }
-            }
+                    val isThisQuestionSending = uiState.answeringQuestionId == question.id
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PublicQuestionItem(question = question)
 
-            // Send Question Input Field with Custom BasicTextField (no clipping, color 146B53)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(SurfaceColor)
-                    .border(BorderStroke(1.dp, BorderColor), RoundedCornerShape(14.dp))
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    BasicTextField(
-                        value = questionInput,
-                        onValueChange = { questionInput = it },
-                        textStyle = LocalTextStyle.current.copy(
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = ActionGreen
-                        ),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        decorationBox = { innerTextField ->
-                            if (questionInput.isEmpty()) {
-                                Text(
-                                    text = "Pregunta algo que todos puedan ver",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Normal,
-                                    color = SecondaryText
-                                )
-                            }
-                            innerTextField()
-                        }
-                    )
-
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_send),
-                        contentDescription = "Enviar pregunta",
-                        tint = ActionGreen,
-                        modifier = Modifier
-                            .size(18.dp)
-                            .clickable {
-                                if (questionInput.isNotBlank()) {
-                                    val text = questionInput.trim()
-                                    viewModel.askQuestion(listingId, text) { error ->
-                                        if (error == null) {
-                                            questionInput = ""
-                                            coroutineScope.launch { scrollState.animateScrollTo(scrollState.maxValue) }
-                                        } else {
-                                            questionError = error
+                        if (uiState.isOwner && question.sellerResponseText.isNullOrBlank()) {
+                            val currentReply = replyInputs[question.id].orEmpty()
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(46.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.White)
+                                    .border(
+                                        BorderStroke(1.dp, ActionGreen.copy(alpha = 0.45f)),
+                                        RoundedCornerShape(12.dp)
+                                    )
+                                    .padding(horizontal = 12.dp),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    BasicTextField(
+                                        value = currentReply,
+                                        onValueChange = {
+                                            replyInputs[question.id] = it
+                                            if (uiState.questionError != null) viewModel.clearQuestionError()
+                                        },
+                                        enabled = !isThisQuestionSending,
+                                        textStyle = LocalTextStyle.current.copy(
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Normal,
+                                            color = PrimaryText
+                                        ),
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f),
+                                        decorationBox = { innerTextField ->
+                                            if (currentReply.isEmpty()) {
+                                                Text(
+                                                    text = "Escribe una respuesta como vendedor...",
+                                                    fontSize = 12.sp,
+                                                    color = SecondaryText
+                                                )
+                                            }
+                                            innerTextField()
                                         }
+                                    )
+
+                                    if (isThisQuestionSending) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            color = ActionGreen,
+                                            strokeWidth = 2.dp
+                                        )
+                                    } else {
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.ic_send),
+                                            contentDescription = "Responder pregunta",
+                                            tint = ActionGreen,
+                                            modifier = Modifier
+                                                .size(16.dp)
+                                                .clickable {
+                                                    if (currentReply.isNotBlank()) {
+                                                        viewModel.answerQuestion(
+                                                            questionId = question.id,
+                                                            answer = currentReply
+                                                        ) {
+                                                            replyInputs.remove(question.id)
+                                                        }
+                                                    }
+                                                }
+                                        )
                                     }
                                 }
                             }
-                    )
+                        }
+                    }
                 }
             }
 
-            if (questionError != null) {
-                Text(questionError!!, color = RiskText, fontSize = 12.sp)
+            if (!uiState.isOwner) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(SurfaceColor)
+                        .border(BorderStroke(1.dp, BorderColor), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        BasicTextField(
+                            value = questionInput,
+                            onValueChange = {
+                                questionInput = it
+                                if (uiState.questionError != null) viewModel.clearQuestionError()
+                            },
+                            enabled = !uiState.isAskingQuestion,
+                            textStyle = LocalTextStyle.current.copy(
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = ActionGreen
+                            ),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                            decorationBox = { innerTextField ->
+                                if (questionInput.isEmpty()) {
+                                    Text(
+                                        text = "Pregunta algo que todos puedan ver",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Normal,
+                                        color = SecondaryText
+                                    )
+                                }
+                                innerTextField()
+                            }
+                        )
+
+                        if (uiState.isAskingQuestion) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                color = ActionGreen,
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_send),
+                                contentDescription = "Enviar pregunta",
+                                tint = ActionGreen,
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .clickable {
+                                        if (questionInput.isNotBlank()) {
+                                            viewModel.askQuestion(listingId, questionInput) {
+                                                questionInput = ""
+                                                coroutineScope.launch {
+                                                    scrollState.animateScrollTo(scrollState.maxValue)
+                                                }
+                                            }
+                                        }
+                                    }
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (uiState.questionError != null) {
+                Text(text = uiState.questionError.orEmpty(), color = RiskText, fontSize = 12.sp)
             }
 
             Spacer(modifier = Modifier.height(20.dp))

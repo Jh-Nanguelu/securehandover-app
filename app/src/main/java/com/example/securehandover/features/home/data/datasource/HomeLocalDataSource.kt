@@ -8,6 +8,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import org.json.JSONObject
 import javax.inject.Inject
 import javax.inject.Singleton
+import androidx.core.content.edit
 
 @Singleton
 class HomeLocalDataSource @Inject constructor(
@@ -43,10 +44,6 @@ class HomeLocalDataSource @Inject constructor(
         return prefs.getStringSet(currentUserFavoritesKey(), emptySet())?.toSet() ?: emptySet()
     }
 
-    suspend fun isFavorite(listingId: String): Boolean {
-        return getUserFavoriteIds().contains(listingId)
-    }
-
     suspend fun toggleFavorite(listingId: String): Boolean {
         val key = currentUserFavoritesKey()
         val current = getUserFavoriteIds().toMutableSet()
@@ -57,27 +54,23 @@ class HomeLocalDataSource @Inject constructor(
             current.add(listingId)
             true
         }
-        prefs.edit().putStringSet(key, current).apply()
+        prefs.edit { putStringSet(key, current) }
         return added
     }
 
     fun saveLocation(zone: String, lat: Double, lng: Double) {
-        prefs.edit()
-            .putString("cached_location_zone", zone)
-            .putString("cached_location_lat", lat.toString())
-            .putString("cached_location_lng", lng.toString())
-            .apply()
-    }
-
-    fun saveLocationZoneOnly(zone: String) {
-        prefs.edit().putString("cached_location_zone", zone).apply()
+        prefs.edit {
+            putString("cached_location_zone", zone)
+                .putString("cached_location_lat", lat.toString())
+                .putString("cached_location_lng", lng.toString())
+        }
     }
 
     fun getSavedLocationZone(): String? {
         return prefs.getString("cached_location_zone", null)
     }
 
-    fun getSavedLocationCoords(): Pair<Double, Double>? {
+    fun getSavedLocationCords(): Pair<Double, Double>? {
         val lat = prefs.getString("cached_location_lat", null)?.toDoubleOrNull() ?: return null
         val lng = prefs.getString("cached_location_lng", null)?.toDoubleOrNull() ?: return null
         return lat to lng
