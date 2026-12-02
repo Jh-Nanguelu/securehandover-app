@@ -11,34 +11,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.securehandover.R
 import com.example.securehandover.core.ui.theme.*
-
-@Composable
-fun ProfileStatItem(
-    value: String,
-    label: String,
-    valueColor: Color = PrimaryText
-) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = value,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Bold,
-            color = valueColor
-        )
-        Text(
-            text = label,
-            fontSize = 11.sp,
-            color = SecondaryText
-        )
-    }
-}
 
 @Composable
 fun ProfileOptionItem(

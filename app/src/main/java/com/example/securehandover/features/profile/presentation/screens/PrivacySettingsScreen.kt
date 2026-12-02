@@ -29,9 +29,10 @@ fun PrivacySettingsScreen(
     onBackClick: () -> Unit = {},
     onSavePreferencesClick: () -> Unit = onBackClick
 ) {
-    val preferences by viewModel.preferences.collectAsState()
-    val preferencesLoading by viewModel.preferencesLoading.collectAsState()
-    val preferencesError by viewModel.preferencesError.collectAsState()
+    val uiState by viewModel.uiState.collectAsState()
+    val preferences = uiState.preferences
+    val isSaving = uiState.isSaving
+    val error = uiState.errorMessage
     var notificationsEnabled by remember { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
@@ -79,97 +80,17 @@ fun PrivacySettingsScreen(
                 )
             }
 
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = SurfaceColor),
-                border = BorderStroke(1.dp, BorderColor),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_map_pin),
-                        contentDescription = null,
-                        tint = ActionGreen,
-                        modifier = Modifier.size(24.dp)
-                    )
+            PublicLocationPrivacyCard()
 
-                    Text(
-                        text = "Ubicación pública",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = PrimaryText
-                    )
+            ActivityNotificationsCard(
+                notificationsEnabled = notificationsEnabled,
+                onNotificationsChange = { notificationsEnabled = it }
+            )
 
-                    Text(
-                        text = "Solo se muestra tu zona aproximada. Tu dirección exacta no aparece en tu perfil ni en tus anuncios.",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = SecondaryText,
-                        lineHeight = 16.sp
-                    )
-                }
-            }
-
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = SurfaceColor),
-                border = BorderStroke(1.dp, BorderColor),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = "Notificaciones de actividad",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = PrimaryText
-                    )
-
-                    Text(
-                        text = "Recibe avisos sobre ofertas, citas y avances de tus traspasos.",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = SecondaryText,
-                        lineHeight = 16.sp
-                    )
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        AppStatusTag(
-                            text = "Activadas",
-                            containerColor = if (notificationsEnabled) ExitColor else Resume,
-                            contentColor = if (notificationsEnabled) ActionGreen else SecondaryText,
-                            cornerRadius = 8.dp,
-                            modifier = Modifier.clickable { notificationsEnabled = true }
-                        )
-
-                        AppStatusTag(
-                            text = "Desactivadas",
-                            containerColor = if (!notificationsEnabled) ExitColor else Resume,
-                            contentColor = if (!notificationsEnabled) ActionGreen else SecondaryText,
-                            cornerRadius = 8.dp,
-                            modifier = Modifier.clickable { notificationsEnabled = false }
-                        )
-                    }
-                }
-            }
-
-            if (preferencesError != null) {
+            if (error != null) {
                 ErrorAlert(
                     title = "No se pudieron guardar",
-                    message = preferencesError.orEmpty(),
+                    message = error,
                     iconPainter = painterResource(id = R.drawable.ic_flag)
                 )
             }
@@ -177,11 +98,11 @@ fun PrivacySettingsScreen(
             AppButton(
                 text = "Guardar preferencias",
                 onClick = {
-                    viewModel.updatePreferences(notificationsEnabled) {
+                    viewModel.updatePreferences(notificationsEnabled = notificationsEnabled) {
                         onSavePreferencesClick()
                     }
                 },
-                isLoading = preferencesLoading,
+                isLoading = isSaving,
                 iconPainter = painterResource(id = R.drawable.ic_arrow_rigth),
                 containerColor = ActionGreen,
                 contentColor = SurfaceColor,
@@ -190,6 +111,102 @@ fun PrivacySettingsScreen(
             )
 
             Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun PublicLocationPrivacyCard() {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = SurfaceColor),
+        border = BorderStroke(1.dp, BorderColor),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                painter = painterResource(id = R.drawable.ic_map_pin),
+                contentDescription = null,
+                tint = ActionGreen,
+                modifier = Modifier.size(24.dp)
+            )
+
+            Text(
+                text = "Ubicación pública",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = PrimaryText
+            )
+
+            Text(
+                text = "Solo se muestra tu zona aproximada. Tu dirección exacta no aparece en tu perfil ni en tus anuncios.",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Normal,
+                color = SecondaryText,
+                lineHeight = 16.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun ActivityNotificationsCard(
+    notificationsEnabled: Boolean,
+    onNotificationsChange: (Boolean) -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = SurfaceColor),
+        border = BorderStroke(1.dp, BorderColor),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "Notificaciones de actividad",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = PrimaryText
+            )
+
+            Text(
+                text = "Recibe avisos sobre ofertas, citas y avances de tus traspasos.",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Normal,
+                color = SecondaryText,
+                lineHeight = 16.sp
+            )
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                AppStatusTag(
+                    text = "Activadas",
+                    containerColor = if (notificationsEnabled) ExitColor else Resume,
+                    contentColor = if (notificationsEnabled) ActionGreen else SecondaryText,
+                    cornerRadius = 8.dp,
+                    modifier = Modifier.clickable { onNotificationsChange(true) }
+                )
+
+                AppStatusTag(
+                    text = "Desactivadas",
+                    containerColor = if (!notificationsEnabled) ExitColor else Resume,
+                    contentColor = if (!notificationsEnabled) ActionGreen else SecondaryText,
+                    cornerRadius = 8.dp,
+                    modifier = Modifier.clickable { onNotificationsChange(false) }
+                )
+            }
         }
     }
 }

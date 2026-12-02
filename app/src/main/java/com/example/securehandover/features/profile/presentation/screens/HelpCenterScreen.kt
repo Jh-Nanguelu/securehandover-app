@@ -31,8 +31,9 @@ fun HelpCenterScreen(
     viewModel: ProfileViewModel = hiltViewModel(),
     onBackClick: () -> Unit = {}
 ) {
-    val faqs by viewModel.faqs.collectAsState()
-    val faqsLoading by viewModel.faqsLoading.collectAsState()
+    val uiState by viewModel.uiState.collectAsState()
+    val faqs = uiState.faqs
+    val faqsLoading = uiState.isLoading
 
     LaunchedEffect(Unit) {
         viewModel.loadFaqs()

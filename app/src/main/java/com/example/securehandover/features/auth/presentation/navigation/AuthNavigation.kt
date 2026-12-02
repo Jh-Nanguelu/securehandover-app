@@ -218,14 +218,15 @@ fun NavGraphBuilder.authGraph(navController: NavController) {
     }
 
     composable(route = Screen.Profile.route) {
-        val viewModel: AuthViewModel = hiltViewModel()
+        val authViewModel: AuthViewModel = hiltViewModel()
 
         ProfileScreen(
-            viewModel = viewModel,
             onBackClick = { safePop() },
             onLogoutClick = {
-                navController.navigate(Screen.Login.route) {
-                    popUpTo(Screen.Home.route) { inclusive = true }
+                authViewModel.logout {
+                    navController.navigate(Screen.Login.route) {
+                        popUpTo(Screen.Home.route) { inclusive = true }
+                    }
                 }
             },
             onVerifyIdentityClick = {
