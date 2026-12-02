@@ -138,11 +138,19 @@ class ProtocolRemoteDataSource @Inject constructor(
         }
     }
 
-    suspend fun stepVoiceSignature(handoverId: String, audioPath: String, durationSeconds: Double) {
+    suspend fun stepVoiceSignature(
+        handoverId: String,
+        audioPath: String,
+        durationSeconds: Double,
+        dynamicCode: String? = null,
+        spokenTranscript: String? = null
+    ) {
         val response = httpClient.post("handovers/$handoverId/step-4-voice-signature") {
             setBody(buildJsonObject {
                 put("audio_url", audioPath)
                 put("duration_seconds", durationSeconds)
+                dynamicCode?.takeIf { it.isNotBlank() }?.let { put("dynamic_code", it) }
+                spokenTranscript?.takeIf { it.isNotBlank() }?.let { put("spoken_transcript", it) }
             }.toString())
         }
         val raw = response.bodyAsText()

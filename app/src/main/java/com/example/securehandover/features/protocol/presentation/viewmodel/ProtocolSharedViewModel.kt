@@ -1,0 +1,115 @@
+package com.example.securehandover.features.protocol.presentation.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.securehandover.features.protocol.domain.repository.ProtocolRepository
+import com.example.securehandover.features.protocol.presentation.state.ProtocolSharedUiState
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@HiltViewModel
+class ProtocolSharedViewModel @Inject constructor(
+    private val repository: ProtocolRepository
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(ProtocolSharedUiState())
+    val uiState: StateFlow<ProtocolSharedUiState> = _uiState.asStateFlow()
+
+    fun setShowFreezeDialog(visible: Boolean) {
+        _uiState.update { it.copy(showFreezeDialog = visible) }
+    }
+
+    fun loadHandover(handoverId: String) {
+        if (handoverId.isBlank()) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            runCatching { repository.getHandover(handoverId) }
+                .onSuccess { handover ->
+                    _uiState.update { it.copy(isLoading = false, handover = handover) }
+                }
+                .onFailure { e ->
+                    _uiState.update {
+                        it.copy(isLoading = false, errorMessage = e.message ?: "No se pudo cargar el traspaso")
+                    }
+                }
+        }
+    }
+
+    fun saveMeetingPoint(
+        handoverId: String,
+        name: String,
+        lat: Double,
+        lng: Double,
+        scheduledAt: String?
+    ) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSubmitting = true, errorMessage = null) }
+            runCatching {
+                repository.updateMeetingPoint(handoverId, name, lat, lng, scheduledAt)
+                repository.getHandover(handoverId)
+            }.onSuccess { updated ->
+                _uiState.update {
+                    it.copy(
+                        isSubmitting = false,
+                        handover = updated,
+                        infoMessage = "Punto de encuentro y cita actualizados."
+                    )
+                }
+            }.onFailure { e ->
+                _uiState.update {
+                    it.copy(isSubmitting = false, errorMessage = e.message ?: "No se pudo actualizar la cita")
+                }
+            }
+        }
+    }
+
+    fun freezeHandover(handoverId: String, reason: String, onSuccess: () -> Unit) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSubmitting = true, errorMessage = null) }
+            runCatching { repository.freezeHandover(handoverId, reason) }
+                .onSuccess {
+                    _uiState.update { it.copy(isSubmitting = false, showFreezeDialog = false) }
+                    onSuccess()
+                }
+                .onFailure { e ->
+                    _uiState.update {
+                        it.copy(isSubmitting = false, errorMessage = e.message ?: "No se pudo congelar el traspaso")
+                    }
+                }
+        }
+    }
+
+    fun loadCertificateData(handoverId: String) {
+        if (handoverId.isBlank()) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            val handover = runCatching { repository.getHandover(handoverId) }.getOrNull()
+            val cert = runCatching { repository.getCertificate(handoverId) }.getOrNull()
+            _uiState.update { it.copy(isLoading = false, handover = handover, certificate = cert) }
+        }
+    }
+
+    fun submitReview(handoverId: String, rating: Int, comment: String?, onCompleted: () -> Unit) {
+        if (handoverId.isBlank()) {
+            onCompleted()
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSubmitting = true, errorMessage = null) }
+            runCatching { repository.submitReview(handoverId, rating, comment) }
+                .onSuccess {
+                    _uiState.update { it.copy(isSubmitting = false) }
+                    onCompleted()
+                }
+                .onFailure {
+                    _uiState.update { it.copy(isSubmitting = false) }
+                    onCompleted()
+                }
+        }
+    }
+}

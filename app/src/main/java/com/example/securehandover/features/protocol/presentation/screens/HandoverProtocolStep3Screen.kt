@@ -27,17 +27,20 @@ import com.example.securehandover.core.ui.theme.PrimaryText
 import com.example.securehandover.core.ui.theme.SecondaryText
 import com.example.securehandover.core.ui.theme.SurfaceColor
 import com.example.securehandover.features.protocol.presentation.components.*
-import com.example.securehandover.features.protocol.presentation.viewmodel.ProtocolViewModel
+import com.example.securehandover.features.protocol.presentation.viewmodel.ProtocolSharedViewModel
+import com.example.securehandover.features.protocol.presentation.viewmodel.buyer.ProtocolStep3PhotoViewModel
 
 @Composable
 fun HandoverProtocolStep3Screen(
     handoverId: String,
-    viewModel: ProtocolViewModel = hiltViewModel(),
+    viewModel: ProtocolStep3PhotoViewModel = hiltViewModel(),
+    sharedViewModel: ProtocolSharedViewModel = hiltViewModel(),
     onBackClick: () -> Unit = {},
     onContinueClick: () -> Unit = {},
     onReportFreezeClick: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val sharedState by sharedViewModel.uiState.collectAsState()
     val context = LocalContext.current
     val handover = uiState.handover
 
@@ -48,26 +51,26 @@ fun HandoverProtocolStep3Screen(
     val takePictureLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.TakePicture()
     ) { saved ->
-        viewModel.onStep3FullPhotoCaptured(context, handoverId, saved)
+        viewModel.onFullPhotoCaptured(context, handoverId, saved)
     }
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            val uri = viewModel.prepareStep3CaptureUri(
+            val uri = viewModel.prepareCaptureUri(
                 context = context,
                 handoverId = handoverId,
-                slot = uiState.step3ActiveSlot
+                slot = uiState.activeSlot
             )
             takePictureLauncher.launch(uri)
         } else {
-            viewModel.setStep3CameraError("Activa el permiso de cámara para capturar la evidencia.")
+            viewModel.setCameraError("Activa el permiso de cámara para capturar la evidencia.")
         }
     }
 
     fun requestPhotoForSlot(slot: Int) {
-        val uri = viewModel.prepareStep3CaptureUri(
+        val uri = viewModel.prepareCaptureUri(
             context = context,
             handoverId = handoverId,
             slot = slot
@@ -85,12 +88,12 @@ fun HandoverProtocolStep3Screen(
     }
 
     FreezeHandoverDialog(
-        visible = uiState.showFreezeDialog,
-        isSubmitting = uiState.isSubmitting,
-        onDismiss = { viewModel.setShowFreezeDialog(false) },
+        visible = sharedState.showFreezeDialog,
+        isSubmitting = sharedState.isSubmitting,
+        onDismiss = { sharedViewModel.setShowFreezeDialog(false) },
         onConfirmFreeze = { reason ->
-            viewModel.freezeHandover(handoverId, reason) {
-                viewModel.setShowFreezeDialog(false)
+            sharedViewModel.freezeHandover(handoverId, reason) {
+                sharedViewModel.setShowFreezeDialog(false)
                 onReportFreezeClick()
             }
         }
@@ -107,24 +110,24 @@ fun HandoverProtocolStep3Screen(
                     .navigationBarsPadding()
             ) {
                 GlobalBottomActionBar(
-                    infoText = uiState.step3CameraError
+                    infoText = uiState.cameraError
                         ?: uiState.errorMessage
-                        ?: "${uiState.step3CapturedCount} de 2 fotos obligatorias",
+                        ?: "${uiState.capturedCount} de 2 fotos obligatorias",
                     buttonText = when {
                         uiState.isSubmitting -> "Subiendo evidencia…"
-                        !uiState.step3Photos.containsKey(0) -> "Tomar foto 1 (Paquete)"
-                        !uiState.step3Photos.containsKey(1) -> "Tomar foto 2 (Funcionando)"
+                        !uiState.photos.containsKey(0) -> "Tomar foto 1 (Paquete)"
+                        !uiState.photos.containsKey(1) -> "Tomar foto 2 (Funcionando)"
                         else -> "Continuar a firma de voz"
                     },
                     onButtonClick = {
                         when {
-                            !uiState.step3Photos.containsKey(0) -> requestPhotoForSlot(0)
-                            !uiState.step3Photos.containsKey(1) -> requestPhotoForSlot(1)
-                            else -> viewModel.uploadStep3MandatoryPhotos(handoverId, onContinueClick)
+                            !uiState.photos.containsKey(0) -> requestPhotoForSlot(0)
+                            !uiState.photos.containsKey(1) -> requestPhotoForSlot(1)
+                            else -> viewModel.uploadMandatoryPhotos(handoverId, onContinueClick)
                         }
                     }
                 )
-                FreezeActionFooter(onClick = { viewModel.setShowFreezeDialog(true) })
+                FreezeActionFooter(onClick = { sharedViewModel.setShowFreezeDialog(true) })
             }
         }
     ) { innerPadding ->
@@ -174,7 +177,7 @@ fun HandoverProtocolStep3Screen(
                 title = "Paquete y contenido",
                 emptyHint = "Toca para fotografiar la caja, accesorios y estado",
                 capturedHint = "Caja, accesorios y estado al recibir",
-                photoBytes = uiState.step3Photos[0],
+                photoBytes = uiState.photos[0],
                 onCaptureClick = { requestPhotoForSlot(0) }
             )
 
@@ -182,7 +185,7 @@ fun HandoverProtocolStep3Screen(
                 title = "Producto funcionando",
                 emptyHint = "Toca para fotografiar el artículo encendido o probado",
                 capturedHint = "Enciende y prueba el artículo antes de fotografiar",
-                photoBytes = uiState.step3Photos[1],
+                photoBytes = uiState.photos[1],
                 onCaptureClick = { requestPhotoForSlot(1) }
             )
 

@@ -25,12 +25,12 @@ import com.example.securehandover.core.components.bars.GlobalBottomActionBar
 import com.example.securehandover.core.components.headers.ScreenHeaderIndicator
 import com.example.securehandover.core.components.scaffold.AppScaffold
 import com.example.securehandover.core.ui.theme.*
-import com.example.securehandover.features.protocol.presentation.viewmodel.ProtocolViewModel
+import com.example.securehandover.features.protocol.presentation.viewmodel.ProtocolSharedViewModel
 
 @Composable
 fun HandoverCertificateScreen(
     handoverId: String = "",
-    viewModel: ProtocolViewModel = hiltViewModel(),
+    viewModel: ProtocolSharedViewModel = hiltViewModel(),
     onBackClick: () -> Unit = {},
     onReturnHomeClick: () -> Unit = {}
 ) {

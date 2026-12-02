@@ -16,7 +16,13 @@ interface ProtocolRepository {
     suspend fun verifyQrCode(handoverId: String, qrCode: String)
     suspend fun confirmInspection(handoverId: String, passed: Boolean)
     suspend fun submitEvidencePhotos(handoverId: String, photoBytes: List<ByteArray>)
-    suspend fun submitVoiceSignature(handoverId: String, audioBytes: ByteArray, durationSeconds: Double)
+    suspend fun submitVoiceSignature(
+        handoverId: String,
+        audioBytes: ByteArray,
+        durationSeconds: Double,
+        dynamicCode: String? = null,
+        spokenTranscript: String? = null
+    )
     suspend fun freezeHandover(handoverId: String, reason: String)
     suspend fun getCertificate(handoverId: String): DigitalCertificate
     suspend fun submitReview(handoverId: String, rating: Int, comment: String?)

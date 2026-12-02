@@ -47,7 +47,9 @@ class ProtocolRepositoryImpl @Inject constructor(
     override suspend fun submitVoiceSignature(
         handoverId: String,
         audioBytes: ByteArray,
-        durationSeconds: Double
+        durationSeconds: Double,
+        dynamicCode: String?,
+        spokenTranscript: String?
     ) {
         val path = remoteDataSource.uploadSignedFile(
             handoverId = handoverId,
@@ -56,7 +58,13 @@ class ProtocolRepositoryImpl @Inject constructor(
             contentType = "audio/mp4",
             bytes = audioBytes
         )
-        remoteDataSource.stepVoiceSignature(handoverId, path, durationSeconds)
+        remoteDataSource.stepVoiceSignature(
+            handoverId = handoverId,
+            audioPath = path,
+            durationSeconds = durationSeconds,
+            dynamicCode = dynamicCode,
+            spokenTranscript = spokenTranscript
+        )
     }
 
     override suspend fun freezeHandover(handoverId: String, reason: String) =

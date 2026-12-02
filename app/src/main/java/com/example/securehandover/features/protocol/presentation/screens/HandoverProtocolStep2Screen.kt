@@ -30,12 +30,14 @@ import com.example.securehandover.core.ui.theme.PrimaryText
 import com.example.securehandover.core.ui.theme.SecondaryText
 import com.example.securehandover.core.ui.theme.SurfaceColor
 import com.example.securehandover.features.protocol.presentation.components.*
-import com.example.securehandover.features.protocol.presentation.viewmodel.ProtocolViewModel
+import com.example.securehandover.features.protocol.presentation.viewmodel.ProtocolSharedViewModel
+import com.example.securehandover.features.protocol.presentation.viewmodel.ProtocolStep2QrViewModel
 
 @Composable
 fun HandoverProtocolStep2Screen(
     handoverId: String,
-    viewModel: ProtocolViewModel = hiltViewModel(),
+    viewModel: ProtocolStep2QrViewModel = hiltViewModel(),
+    sharedViewModel: ProtocolSharedViewModel = hiltViewModel(),
     onBackClick: () -> Unit = {},
     onContinueClick: () -> Unit = {},
     onReportFreezeClick: () -> Unit = {}
@@ -43,6 +45,7 @@ fun HandoverProtocolStep2Screen(
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     val handover = uiState.handover
+    val sharedState by sharedViewModel.uiState.collectAsState()
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -127,12 +130,12 @@ fun HandoverProtocolStep2Screen(
     }
 
     FreezeHandoverDialog(
-        visible = uiState.showFreezeDialog,
-        isSubmitting = uiState.isSubmitting,
-        onDismiss = { viewModel.setShowFreezeDialog(false) },
+        visible = sharedState.showFreezeDialog,
+        isSubmitting = sharedState.isSubmitting,
+        onDismiss = { sharedViewModel.setShowFreezeDialog(false) },
         onConfirmFreeze = { reason ->
-            viewModel.freezeHandover(handoverId, reason) {
-                viewModel.setShowFreezeDialog(false)
+            sharedViewModel.freezeHandover(handoverId, reason) {
+                sharedViewModel.setShowFreezeDialog(false)
                 onReportFreezeClick()
             }
         }
@@ -201,7 +204,7 @@ fun HandoverProtocolStep2Screen(
                         }
                     )
                 }
-                FreezeActionFooter(onClick = { viewModel.setShowFreezeDialog(true) })
+                FreezeActionFooter(onClick = { sharedViewModel.setShowFreezeDialog(true) })
             }
         }
     ) { innerPadding ->

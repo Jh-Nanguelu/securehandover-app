@@ -26,12 +26,14 @@ import com.example.securehandover.core.ui.theme.PrimaryText
 import com.example.securehandover.core.ui.theme.SecondaryText
 import com.example.securehandover.core.ui.theme.SurfaceColor
 import com.example.securehandover.features.protocol.presentation.components.*
-import com.example.securehandover.features.protocol.presentation.viewmodel.ProtocolViewModel
+import com.example.securehandover.features.protocol.presentation.viewmodel.ProtocolSharedViewModel
+import com.example.securehandover.features.protocol.presentation.viewmodel.ProtocolStep1GpsViewModel
 
 @Composable
 fun HandoverProtocolGpsScreen(
     handoverId: String,
-    viewModel: ProtocolViewModel = hiltViewModel(),
+    viewModel: ProtocolStep1GpsViewModel = hiltViewModel(),
+    sharedViewModel: ProtocolSharedViewModel = hiltViewModel(),
     onBackClick: () -> Unit = {},
     onContinueClick: () -> Unit = {},
     onReportFreezeClick: () -> Unit = {}
@@ -84,7 +86,7 @@ fun HandoverProtocolGpsScreen(
         isSubmitting = uiState.isSubmitting,
         onDismiss = { showFreezeDialog = false },
         onConfirmFreeze = { reason ->
-            viewModel.freezeHandover(handoverId, reason) {
+            sharedViewModel.freezeHandover(handoverId, reason) {
                 showFreezeDialog = false
                 onReportFreezeClick()
             }
@@ -183,7 +185,7 @@ fun HandoverProtocolGpsScreen(
                     }
                 },
                 onSaveScheduleAndPoint = { name, lat, lng, scheduledAt ->
-                    viewModel.saveMeetingPoint(handoverId, name, lat, lng, scheduledAt)
+                    sharedViewModel.saveMeetingPoint(handoverId, name, lat, lng, scheduledAt)
                 }
             )
 
