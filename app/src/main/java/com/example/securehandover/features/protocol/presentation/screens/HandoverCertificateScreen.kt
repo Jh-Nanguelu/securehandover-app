@@ -1,5 +1,6 @@
 package com.example.securehandover.features.protocol.presentation.screens
 
+import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,8 +27,9 @@ import com.example.securehandover.core.components.bars.GlobalBottomActionBar
 import com.example.securehandover.core.components.headers.ScreenHeaderIndicator
 import com.example.securehandover.core.components.scaffold.AppScaffold
 import com.example.securehandover.core.ui.theme.*
-import com.example.securehandover.features.protocol.presentation.utils.CertificatePdfGenerator
+import com.example.securehandover.features.protocol.presentation.components.SummaryInfoRow
 import com.example.securehandover.features.protocol.presentation.viewmodel.ProtocolSharedViewModel
+import java.util.Locale
 
 @Composable
 fun HandoverCertificateScreen(
@@ -38,6 +40,8 @@ fun HandoverCertificateScreen(
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
+    val certificate = uiState.certificate
+
     var rating by remember { mutableIntStateOf(5) }
     var ratingComment by remember { mutableStateOf("") }
     var pdfStatusMessage by remember { mutableStateOf<String?>(null) }
@@ -46,15 +50,21 @@ fun HandoverCertificateScreen(
         viewModel.loadCertificateData(handoverId)
     }
 
-    val existingMyReview = uiState.certificate?.myReview
-    val counterpartReview = uiState.certificate?.counterpartReview
-    val counterpartName = uiState.handover?.counterpartName ?: "la contraparte"
-    val sellerName = uiState.handover?.sellerName ?: "el vendedor"
-    val buyerName = uiState.handover?.buyerName ?: "el comprador"
-    val certificateCode = uiState.certificate?.certificateCode
-        ?: uiState.handover?.handoverCode
-        ?: "HD-CERT-MX"
-    val certificateHash = uiState.certificate?.certificateHash.orEmpty()
+    val existingMyReview = certificate?.myReview
+    val counterpartReview = certificate?.counterpartReview
+    val counterpartName = certificate?.counterpartName ?: "la contraparte"
+    val sellerName = certificate?.sellerName ?: "el vendedor"
+    val buyerName = certificate?.buyerName ?: "el comprador"
+    val certificateCode = certificate?.certificateCode?.ifBlank { null } ?: "HD-CERT-MX"
+    val certificateHash = certificate?.certificateHash.orEmpty()
+    val formattedAmount = remember(certificate?.agreedAmount) {
+        val amount = certificate?.agreedAmount ?: 0.0
+        if (amount > 0.0) {
+            "$${String.format(Locale.US, "%,.2f", amount)} MXN"
+        } else {
+            uiState.formattedAgreedAmount
+        }
+    }
 
     AppScaffold(
         showBackButton = true,
@@ -72,7 +82,7 @@ fun HandoverCertificateScreen(
                         ?: uiState.infoMessage
                         ?: "Entrega certificada. Puedes descargar tu acta en PDF.",
                     buttonText = when {
-                        uiState.isSubmitting -> "Guardando…"
+                        uiState.isSubmitting -> "Procesando…"
                         existingMyReview != null -> "Volver al inicio"
                         else -> "Enviar calificación y salir"
                     },
@@ -92,17 +102,21 @@ fun HandoverCertificateScreen(
 
                 OutlinedButton(
                     onClick = {
-                        CertificatePdfGenerator.generateAndOpenPdf(
-                            context = context,
-                            handover = uiState.handover,
-                            certificate = uiState.certificate,
-                            formattedAmount = uiState.formattedAgreedAmount
-                        ).onSuccess { msg ->
-                            pdfStatusMessage = msg
-                        }.onFailure { err ->
-                            pdfStatusMessage = err.message ?: "No se pudo generar el PDF"
+                        viewModel.exportCertificatePdf { savedPdf ->
+                            pdfStatusMessage = "Acta guardada en Descargas como ${savedPdf.fileName}"
+                            runCatching {
+                                val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                                    setDataAndType(savedPdf.uri, "application/pdf")
+                                    addFlags(
+                                        Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                                Intent.FLAG_ACTIVITY_NEW_TASK
+                                    )
+                                }
+                                context.startActivity(viewIntent)
+                            }
                         }
                     },
+                    enabled = certificate != null && !uiState.isSubmitting,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp)
@@ -112,7 +126,7 @@ fun HandoverCertificateScreen(
                     border = BorderStroke(1.dp, BorderColor)
                 ) {
                     Text(
-                        text = "Descargar acta PDF",
+                        text = if (uiState.isSubmitting) "Generando PDF…" else "Descargar acta PDF",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = PrimaryText
@@ -131,7 +145,7 @@ fun HandoverCertificateScreen(
         ) {
             ScreenHeaderIndicator(
                 stepTitle = "10 / ACTA DIGITAL Y CALIFICACIÓN",
-                roleText = uiState.handover?.roleLabel ?: uiState.certificate?.viewerRole ?: "Participante"
+                roleText = certificate?.viewerRole ?: "Participante"
             )
 
             Box(
@@ -163,7 +177,7 @@ fun HandoverCertificateScreen(
                     )
 
                     Text(
-                        text = "El pago de ${uiState.formattedAgreedAmount} ha sido liberado a $sellerName.",
+                        text = "El pago de $formattedAmount ha sido liberado a $sellerName.",
                         fontSize = 13.sp,
                         color = SecondaryText,
                         textAlign = TextAlign.Center
@@ -206,18 +220,31 @@ fun HandoverCertificateScreen(
                         color = PrimaryText
                     )
 
-                    SummaryInfoRow("Producto", uiState.handover?.listingTitle ?: "Artículo")
+                    SummaryInfoRow("Producto", certificate?.listingTitle ?: "Artículo")
                     SummaryInfoRow("Vendedor", sellerName)
                     SummaryInfoRow("Comprador", buyerName)
-                    SummaryInfoRow("Encuentro", uiState.handover?.meetingPoint?.name ?: "Punto seguro")
+                    SummaryInfoRow(
+                        "Encuentro",
+                        certificate?.meetingPlaceName?.ifBlank { null } ?: "Punto seguro"
+                    )
+
+                    val lat = certificate?.meetingLat
+                    val lng = certificate?.meetingLng
+                    if (lat != null && lng != null) {
+                        SummaryInfoRow(
+                            "Coordenadas GPS",
+                            String.format(Locale.US, "%.5f, %.5f", lat, lng)
+                        )
+                    }
 
                     HorizontalDivider(color = BorderColor)
 
+                    val evidenceCount = certificate?.evidencePhotos?.size ?: 0
                     listOf(
                         "Identidad de partes verificadas",
                         "Ubicación GPS en punto acordado",
                         "Inspección y autorización confirmadas",
-                        "Evidencia fotográfica cifrada",
+                        "Evidencia fotográfica ($evidenceCount fotos adjuntas)",
                         "Firma de voz del comprador registrada"
                     ).forEach { proofItem ->
                         Row(
@@ -405,24 +432,5 @@ fun HandoverCertificateScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
         }
-    }
-}
-
-@Composable
-private fun SummaryInfoRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(text = label, fontSize = 12.sp, color = SecondaryText)
-        Text(
-            text = value,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
-            color = PrimaryText,
-            textAlign = TextAlign.End,
-            modifier = Modifier.widthIn(max = 210.dp)
-        )
     }
 }

@@ -25,13 +25,6 @@ data class ProtocolHandover(
     val counterpartName: String get() = if (isSeller) buyerName else sellerName
 }
 
-data class ProtocolMeetingPoint(
-    val name: String,
-    val lat: Double,
-    val lng: Double,
-    val scheduledAt: String?
-)
-
 data class DigitalCertificate(
     val id: String,
     val handoverId: String,
@@ -40,9 +33,26 @@ data class DigitalCertificate(
     val signedPdfUrl: String?,
     val issuedAt: String,
     val viewerRole: String,
+    val listingTitle: String,
+    val agreedAmount: Double,
+    val locationZone: String,
+    val meetingPlaceName: String,
+    val meetingLat: Double?,
+    val meetingLng: Double?,
+    val sellerName: String,
+    val buyerName: String,
+    val productImageUrls: List<String>,
+    val evidencePhotos: List<CertificateEvidencePhoto>,
     val myReview: HandoverReview? = null,
     val counterpartReview: HandoverReview? = null
-)
+) {
+    val counterpartName: String
+        get() = if (viewerRole.equals("Vendedor", ignoreCase = true)) {
+            buyerName.ifBlank { "el comprador" }
+        } else {
+            sellerName.ifBlank { "el vendedor" }
+        }
+}
 
 data class HandoverReview(
     val id: String,
@@ -50,4 +60,18 @@ data class HandoverReview(
     val comment: String?,
     val role: String,
     val createdAt: String
+)
+
+data class CertificateEvidencePhoto(
+    val id: String,
+    val url: String,
+    val role: String,
+    val capturedAt: String
+)
+
+data class ProtocolMeetingPoint(
+    val name: String,
+    val lat: Double,
+    val lng: Double,
+    val scheduledAt: String?
 )

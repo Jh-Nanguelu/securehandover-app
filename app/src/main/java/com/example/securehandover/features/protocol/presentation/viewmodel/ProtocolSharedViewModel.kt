@@ -2,6 +2,9 @@ package com.example.securehandover.features.protocol.presentation.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.securehandover.features.protocol.data.mapper.toPdfPayload
+import com.example.securehandover.features.protocol.data.pdf.CertificatePdfGenerator
+import com.example.securehandover.features.protocol.data.pdf.SavedCertificatePdf
 import com.example.securehandover.features.protocol.domain.repository.ProtocolRepository
 import com.example.securehandover.features.protocol.presentation.state.ProtocolSharedUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -14,7 +17,8 @@ import javax.inject.Inject
 
 @HiltViewModel
 class ProtocolSharedViewModel @Inject constructor(
-    private val repository: ProtocolRepository
+    private val repository: ProtocolRepository,
+    private val pdfGenerator: CertificatePdfGenerator
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ProtocolSharedUiState())
@@ -22,22 +26,6 @@ class ProtocolSharedViewModel @Inject constructor(
 
     fun setShowFreezeDialog(visible: Boolean) {
         _uiState.update { it.copy(showFreezeDialog = visible) }
-    }
-
-    fun loadHandover(handoverId: String) {
-        if (handoverId.isBlank()) return
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            runCatching { repository.getHandover(handoverId) }
-                .onSuccess { handover ->
-                    _uiState.update { it.copy(isLoading = false, handover = handover) }
-                }
-                .onFailure { e ->
-                    _uiState.update {
-                        it.copy(isLoading = false, errorMessage = e.message ?: "No se pudo cargar el traspaso")
-                    }
-                }
-        }
     }
 
     fun saveMeetingPoint(
@@ -88,9 +76,38 @@ class ProtocolSharedViewModel @Inject constructor(
         if (handoverId.isBlank()) return
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            val handover = runCatching { repository.getHandover(handoverId) }.getOrNull()
-            val cert = runCatching { repository.getCertificate(handoverId) }.getOrNull()
-            _uiState.update { it.copy(isLoading = false, handover = handover, certificate = cert) }
+            runCatching { repository.getCertificate(handoverId) }
+                .onSuccess { cert ->
+                    _uiState.update { it.copy(isLoading = false, certificate = cert) }
+                }
+                .onFailure { e ->
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = e.message ?: "No se pudo cargar el acta digital"
+                        )
+                    }
+                }
+        }
+    }
+
+    fun exportCertificatePdf(onPdfReady: (SavedCertificatePdf) -> Unit) {
+        val certificate = _uiState.value.certificate ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSubmitting = true, errorMessage = null) }
+            runCatching {
+                pdfGenerator.generateAndSavePdf(certificate.toPdfPayload())
+            }.onSuccess { savedPdf ->
+                _uiState.update { it.copy(isSubmitting = false) }
+                onPdfReady(savedPdf)
+            }.onFailure { e ->
+                _uiState.update {
+                    it.copy(
+                        isSubmitting = false,
+                        errorMessage = e.message ?: "No se pudo generar el PDF del acta"
+                    )
+                }
+            }
         }
     }
 
