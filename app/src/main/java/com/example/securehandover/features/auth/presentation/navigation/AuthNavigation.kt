@@ -425,7 +425,13 @@ fun NavGraphBuilder.authGraph(navController: NavController) {
             onBackClick = { safePop() },
             onContinueClick = {
                 navController.navigate(Screen.ProtocolStep3.createRoute(handoverId))
-            }
+            },
+            onHandoverCompleted = {
+                navController.navigate(Screen.ProtocolStep5.createRoute(handoverId)) {
+                    popUpTo(Screen.ProtocolStep2.createRoute(handoverId)) { inclusive = true }
+                }
+            },
+            onReportFreezeClick = { safePop() }
         )
     }
 

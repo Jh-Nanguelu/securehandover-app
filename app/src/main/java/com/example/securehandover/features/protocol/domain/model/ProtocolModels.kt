@@ -39,5 +39,15 @@ data class DigitalCertificate(
     val certificateHash: String,
     val signedPdfUrl: String?,
     val issuedAt: String,
-    val viewerRole: String
+    val viewerRole: String,
+    val myReview: HandoverReview? = null,
+    val counterpartReview: HandoverReview? = null
+)
+
+data class HandoverReview(
+    val id: String,
+    val rating: Int,
+    val comment: String?,
+    val role: String,
+    val createdAt: String
 )

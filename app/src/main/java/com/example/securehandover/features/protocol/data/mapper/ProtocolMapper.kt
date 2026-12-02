@@ -3,6 +3,7 @@ package com.example.securehandover.features.protocol.data.mapper
 import com.example.securehandover.features.protocol.data.dto.DigitalCertificateDto
 import com.example.securehandover.features.protocol.data.dto.ProtocolHandoverDto
 import com.example.securehandover.features.protocol.domain.model.DigitalCertificate
+import com.example.securehandover.features.protocol.domain.model.HandoverReview
 import com.example.securehandover.features.protocol.domain.model.ProtocolHandover
 import com.example.securehandover.features.protocol.domain.model.ProtocolMeetingPoint
 
@@ -48,5 +49,23 @@ fun DigitalCertificateDto.toDomain(): DigitalCertificate = DigitalCertificate(
     certificateHash = certificateHash,
     signedPdfUrl = signedPdfUrl,
     issuedAt = issuedAt,
-    viewerRole = viewerRole
+    viewerRole = viewerRole,
+    myReview = myReview?.let {
+        HandoverReview(
+            id = it.id,
+            rating = it.rating,
+            comment = it.comment,
+            role = it.role,
+            createdAt = it.createdAt
+        )
+    },
+    counterpartReview = counterpartReview?.let {
+        HandoverReview(
+            id = it.id,
+            rating = it.rating,
+            comment = it.comment,
+            role = it.role,
+            createdAt = it.createdAt
+        )
+    }
 )

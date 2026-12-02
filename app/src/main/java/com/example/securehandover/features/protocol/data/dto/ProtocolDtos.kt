@@ -66,5 +66,16 @@ data class DigitalCertificateDto(
     @SerialName("certificate_hash") val certificateHash: String = "",
     @SerialName("signed_pdf_url") val signedPdfUrl: String? = null,
     @SerialName("issued_at") val issuedAt: String = "",
-    @SerialName("viewer_role") val viewerRole: String = "Comprador"
+    @SerialName("viewer_role") val viewerRole: String = "Comprador",
+    @SerialName("my_review") val myReview: HandoverReviewDto? = null,
+    @SerialName("counterpart_review") val counterpartReview: HandoverReviewDto? = null
+)
+
+@Serializable
+data class HandoverReviewDto(
+    val id: String = "",
+    val rating: Int = 5,
+    val comment: String? = null,
+    val role: String = "",
+    @SerialName("created_at") val createdAt: String = ""
 )

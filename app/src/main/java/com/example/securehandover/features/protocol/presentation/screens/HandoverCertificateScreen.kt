@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -25,6 +26,7 @@ import com.example.securehandover.core.components.bars.GlobalBottomActionBar
 import com.example.securehandover.core.components.headers.ScreenHeaderIndicator
 import com.example.securehandover.core.components.scaffold.AppScaffold
 import com.example.securehandover.core.ui.theme.*
+import com.example.securehandover.features.protocol.presentation.utils.CertificatePdfGenerator
 import com.example.securehandover.features.protocol.presentation.viewmodel.ProtocolSharedViewModel
 
 @Composable
@@ -34,36 +36,89 @@ fun HandoverCertificateScreen(
     onBackClick: () -> Unit = {},
     onReturnHomeClick: () -> Unit = {}
 ) {
+    val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
     var rating by remember { mutableIntStateOf(5) }
     var ratingComment by remember { mutableStateOf("") }
+    var pdfStatusMessage by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(handoverId) {
         viewModel.loadCertificateData(handoverId)
     }
 
+    val existingMyReview = uiState.certificate?.myReview
+    val counterpartReview = uiState.certificate?.counterpartReview
     val counterpartName = uiState.handover?.counterpartName ?: "la contraparte"
     val sellerName = uiState.handover?.sellerName ?: "el vendedor"
+    val buyerName = uiState.handover?.buyerName ?: "el comprador"
     val certificateCode = uiState.certificate?.certificateCode
         ?: uiState.handover?.handoverCode
         ?: "HD-CERT-MX"
+    val certificateHash = uiState.certificate?.certificateHash.orEmpty()
 
     AppScaffold(
         showBackButton = true,
         onBackClick = onBackClick,
         bottomBar = {
-            GlobalBottomActionBar(
-                infoText = uiState.errorMessage ?: "Gracias por formar parte de un trato seguro.",
-                buttonText = if (uiState.isSubmitting) "Guardando…" else "Volver al inicio",
-                onButtonClick = {
-                    viewModel.submitReview(
-                        handoverId = handoverId,
-                        rating = rating,
-                        comment = ratingComment.trim().ifBlank { null },
-                        onCompleted = onReturnHomeClick
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(SurfaceColor)
+                    .navigationBarsPadding()
+            ) {
+                GlobalBottomActionBar(
+                    infoText = uiState.errorMessage
+                        ?: pdfStatusMessage
+                        ?: uiState.infoMessage
+                        ?: "Entrega certificada. Puedes descargar tu acta en PDF.",
+                    buttonText = when {
+                        uiState.isSubmitting -> "Guardando…"
+                        existingMyReview != null -> "Volver al inicio"
+                        else -> "Enviar calificación y salir"
+                    },
+                    onButtonClick = {
+                        if (existingMyReview != null) {
+                            onReturnHomeClick()
+                        } else {
+                            viewModel.submitReview(
+                                handoverId = handoverId,
+                                rating = rating,
+                                comment = ratingComment.trim().ifBlank { null },
+                                onCompleted = onReturnHomeClick
+                            )
+                        }
+                    }
+                )
+
+                OutlinedButton(
+                    onClick = {
+                        CertificatePdfGenerator.generateAndOpenPdf(
+                            context = context,
+                            handover = uiState.handover,
+                            certificate = uiState.certificate,
+                            formattedAmount = uiState.formattedAgreedAmount
+                        ).onSuccess { msg ->
+                            pdfStatusMessage = msg
+                        }.onFailure { err ->
+                            pdfStatusMessage = err.message ?: "No se pudo generar el PDF"
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 12.dp)
+                        .height(46.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, BorderColor)
+                ) {
+                    Text(
+                        text = "Descargar acta PDF",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = PrimaryText
                     )
                 }
-            )
+            }
         }
     ) { innerPadding ->
         Column(
@@ -72,11 +127,11 @@ fun HandoverCertificateScreen(
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+            verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             ScreenHeaderIndicator(
                 stepTitle = "10 / ACTA DIGITAL Y CALIFICACIÓN",
-                roleText = uiState.handover?.roleLabel ?: "Comprador"
+                roleText = uiState.handover?.roleLabel ?: uiState.certificate?.viewerRole ?: "Participante"
             )
 
             Box(
@@ -96,7 +151,7 @@ fun HandoverCertificateScreen(
                         painter = painterResource(id = R.drawable.ic_shield_check),
                         contentDescription = "Éxito",
                         tint = ActionGreen,
-                        modifier = Modifier.size(48.dp)
+                        modifier = Modifier.size(44.dp)
                     )
 
                     Text(
@@ -113,8 +168,6 @@ fun HandoverCertificateScreen(
                         color = SecondaryText,
                         textAlign = TextAlign.Center
                     )
-
-                    Spacer(modifier = Modifier.height(2.dp))
 
                     Box(
                         modifier = Modifier
@@ -144,14 +197,21 @@ fun HandoverCertificateScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "Evidencia registrada en el acta",
+                        text = "Detalles y evidencia del acta",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = PrimaryText
                     )
+
+                    SummaryInfoRow("Producto", uiState.handover?.listingTitle ?: "Artículo")
+                    SummaryInfoRow("Vendedor", sellerName)
+                    SummaryInfoRow("Comprador", buyerName)
+                    SummaryInfoRow("Encuentro", uiState.handover?.meetingPoint?.name ?: "Punto seguro")
+
+                    HorizontalDivider(color = BorderColor)
 
                     listOf(
                         "Identidad de partes verificadas",
@@ -178,6 +238,22 @@ fun HandoverCertificateScreen(
                             )
                         }
                     }
+
+                    if (certificateHash.isNotBlank()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Resume)
+                                .padding(10.dp)
+                        ) {
+                            Text(
+                                text = "HUELLA SHA-256:\n${certificateHash.take(36)}…",
+                                fontSize = 10.sp,
+                                color = SecondaryText
+                            )
+                        }
+                    }
                 }
             }
 
@@ -195,67 +271,158 @@ fun HandoverCertificateScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
-                        text = "¿Cómo fue tu experiencia con $counterpartName?",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = PrimaryText,
-                        textAlign = TextAlign.Center
-                    )
+                    if (existingMyReview != null) {
+                        Text(
+                            text = "Tu calificación a $counterpartName",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = PrimaryText
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            (1..5).forEach { starIndex ->
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_star),
+                                    contentDescription = null,
+                                    tint = if (starIndex <= existingMyReview.rating) ActionGreen else BorderColor,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        }
+                        if (!existingMyReview.comment.isNullOrBlank()) {
+                            Text(
+                                text = "«${existingMyReview.comment}»",
+                                fontSize = 12.sp,
+                                color = SecondaryText,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = "Califica tu experiencia con $counterpartName",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = PrimaryText,
+                            textAlign = TextAlign.Center
+                        )
 
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        (1..5).forEach { starIndex ->
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_star),
-                                contentDescription = "Estrella $starIndex",
-                                tint = if (starIndex <= rating) ActionGreen else BorderColor,
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .clickable { rating = starIndex }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            (1..5).forEach { starIndex ->
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_star),
+                                    contentDescription = "Estrella $starIndex",
+                                    tint = if (starIndex <= rating) ActionGreen else BorderColor,
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clickable { rating = starIndex }
+                                )
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Resume)
+                                .border(BorderStroke(1.dp, BorderColor), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            BasicTextField(
+                                value = ratingComment,
+                                onValueChange = { ratingComment = it },
+                                textStyle = LocalTextStyle.current.copy(
+                                    fontSize = 12.sp,
+                                    color = PrimaryText
+                                ),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                                decorationBox = { innerTextField ->
+                                    if (ratingComment.isEmpty()) {
+                                        Text(
+                                            text = "Escribe un comentario opcional sobre $counterpartName...",
+                                            fontSize = 12.sp,
+                                            color = SecondaryText
+                                        )
+                                    }
+                                    innerTextField()
+                                }
                             )
                         }
                     }
+                }
+            }
 
-                    Spacer(modifier = Modifier.height(2.dp))
-
-                    Box(
+            if (counterpartReview != null) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = SurfaceColor),
+                    border = BorderStroke(1.dp, BorderColor),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                ) {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Resume)
-                            .border(BorderStroke(1.dp, BorderColor), RoundedCornerShape(12.dp))
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        contentAlignment = Alignment.CenterStart
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        BasicTextField(
-                            value = ratingComment,
-                            onValueChange = { ratingComment = it },
-                            textStyle = LocalTextStyle.current.copy(
-                                fontSize = 12.sp,
-                                color = ActionGreen
-                            ),
-                            singleLine = true,
+                        Row(
                             modifier = Modifier.fillMaxWidth(),
-                            decorationBox = { innerTextField ->
-                                if (ratingComment.isEmpty()) {
-                                    Text(
-                                        text = "Escribe un comentario público opcional...",
-                                        fontSize = 12.sp,
-                                        color = SecondaryText
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "$counterpartName te calificó",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = PrimaryText
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                (1..5).forEach { idx ->
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_star),
+                                        contentDescription = null,
+                                        tint = if (idx <= counterpartReview.rating) ActionGreen else BorderColor,
+                                        modifier = Modifier.size(16.dp)
                                     )
                                 }
-                                innerTextField()
                             }
-                        )
+                        }
+                        if (!counterpartReview.comment.isNullOrBlank()) {
+                            Text(
+                                text = "«${counterpartReview.comment}»",
+                                fontSize = 12.sp,
+                                color = SecondaryText
+                            )
+                        }
                     }
                 }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
         }
+    }
+}
+
+@Composable
+private fun SummaryInfoRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(text = label, fontSize = 12.sp, color = SecondaryText)
+        Text(
+            text = value,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            color = PrimaryText,
+            textAlign = TextAlign.End,
+            modifier = Modifier.widthIn(max = 210.dp)
+        )
     }
 }

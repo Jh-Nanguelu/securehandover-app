@@ -94,22 +94,44 @@ class ProtocolSharedViewModel @Inject constructor(
         }
     }
 
-    fun submitReview(handoverId: String, rating: Int, comment: String?, onCompleted: () -> Unit) {
+    fun submitReview(
+        handoverId: String,
+        rating: Int,
+        comment: String?,
+        onCompleted: () -> Unit
+    ) {
         if (handoverId.isBlank()) {
             onCompleted()
             return
         }
         viewModelScope.launch {
             _uiState.update { it.copy(isSubmitting = true, errorMessage = null) }
-            runCatching { repository.submitReview(handoverId, rating, comment) }
-                .onSuccess {
+            runCatching {
+                repository.submitReview(handoverId, rating, comment)
+            }.onSuccess {
+                val cert = runCatching { repository.getCertificate(handoverId) }.getOrNull()
+                _uiState.update {
+                    it.copy(
+                        isSubmitting = false,
+                        certificate = cert ?: it.certificate,
+                        infoMessage = "Calificación enviada correctamente."
+                    )
+                }
+                onCompleted()
+            }.onFailure { e ->
+                val msg = e.message.orEmpty()
+                if (msg.contains("Ya registraste", ignoreCase = true)) {
                     _uiState.update { it.copy(isSubmitting = false) }
                     onCompleted()
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            errorMessage = msg.ifBlank { "No se pudo guardar tu calificación" }
+                        )
+                    }
                 }
-                .onFailure {
-                    _uiState.update { it.copy(isSubmitting = false) }
-                    onCompleted()
-                }
+            }
         }
     }
 }
