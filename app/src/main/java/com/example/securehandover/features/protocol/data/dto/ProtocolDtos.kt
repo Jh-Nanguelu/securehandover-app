@@ -51,6 +51,7 @@ data class ProtocolHandoverDto(
     @SerialName("public_meeting_point") val publicMeetingPoint: ProtocolMeetingPointDto? = null,
     @SerialName("buyer_gps_verified") val buyerGpsVerified: Boolean = false,
     @SerialName("seller_gps_verified") val sellerGpsVerified: Boolean = false,
+    @SerialName("inspection_passed") val inspectionPassed: Boolean = false,
     val listing: ProtocolListingDto? = null,
     val offer: ProtocolOfferDto? = null,
     val buyer: ProtocolParticipantDto? = null,

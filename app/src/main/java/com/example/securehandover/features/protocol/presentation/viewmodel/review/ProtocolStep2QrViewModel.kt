@@ -1,4 +1,4 @@
-package com.example.securehandover.features.protocol.presentation.viewmodel
+package com.example.securehandover.features.protocol.presentation.viewmodel.review
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -10,7 +10,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.security.MessageDigest
 import javax.inject.Inject
 
 @HiltViewModel
@@ -50,29 +49,23 @@ class ProtocolStep2QrViewModel @Inject constructor(
         _uiState.update { it.copy(biometricMessage = message) }
     }
 
-    fun getDeterministicPin(handoverId: String): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-            .digest(handoverId.toByteArray())
-            .joinToString("") { "%02x".format(it) }
-        val digits = (digest.filter { it.isDigit() } + "641982").take(6)
-        return "${digits.take(3)} ${digits.takeLast(3)}"
-    }
+    fun getDeterministicPin(handoverId: String): String =
+        _uiState.value.serverPin.orEmpty()
 
-    fun getQrPayload(handoverId: String): String {
-        val rawSix = getDeterministicPin(handoverId).replace(" ", "")
-        val code = _uiState.value.handover?.handoverCode ?: "SH"
-        return "SH|$handoverId|$code|$rawSix"
-    }
+    fun getQrPayload(handoverId: String): String =
+        _uiState.value.serverQrPayload.orEmpty()
 
     fun onSellerBiometricSuccess(handoverId: String) {
         viewModelScope.launch {
             _uiState.update { it.copy(isSubmitting = true, errorMessage = null) }
             runCatching { repository.confirmInspection(handoverId, passed = true) }
-                .onSuccess {
+                .onSuccess { (pin, qrPayload) ->
                     _uiState.update {
                         it.copy(
                             isSubmitting = false,
                             sellerAuthorizedLocally = true,
+                            serverPin = pin,
+                            serverQrPayload = qrPayload,
                             biometricMessage = null
                         )
                     }

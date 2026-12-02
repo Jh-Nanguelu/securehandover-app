@@ -33,7 +33,7 @@ class ProtocolRemoteDataSource @Inject constructor(
         }
         val data = json.parseToJsonElement(raw).jsonObject["data"]
             ?: throw IllegalStateException("Respuesta incompleta")
-        return json.decodeFromJsonElement(data)
+        return json.decodeFromJsonElement<ProtocolHandoverDto>(data)
     }
 
     suspend fun updateMeetingPoint(
@@ -69,7 +69,19 @@ class ProtocolRemoteDataSource @Inject constructor(
             throw IllegalStateException(parseError(raw, "No se pudo validar el GPS"))
         }
         val data = json.parseToJsonElement(raw).jsonObject["data"]?.jsonObject
-        return data?.get("both_arrived")?.jsonPrimitive?.content?.toBooleanStrictOrNull() ?: false
+            ?: return false
+
+        val withinSafeZone = data["within_safe_zone"]?.jsonPrimitive?.content?.toBooleanStrictOrNull()
+        val distanceMeters = data["distance_meters"]?.jsonPrimitive?.content?.toDoubleOrNull()?.toInt()
+        val allowedRadius = data["allowed_radius_meters"]?.jsonPrimitive?.content?.toIntOrNull()
+
+        if (withinSafeZone == false) {
+            val distText = distanceMeters?.let { " Estás a $it m" } ?: ""
+            val maxText = allowedRadius?.let { " (máximo permitido: $it m)" } ?: ""
+            throw IllegalStateException("Fuera del punto de encuentro.$distText$maxText.")
+        }
+
+        return data["both_arrived"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() ?: false
     }
 
     suspend fun stepVerifyQr(handoverId: String, qrCode: String) {
@@ -84,7 +96,7 @@ class ProtocolRemoteDataSource @Inject constructor(
         }
     }
 
-    suspend fun stepInspection(handoverId: String, passed: Boolean) {
+    suspend fun stepInspection(handoverId: String, passed: Boolean): Pair<String?, String?> {
         val response = httpClient.post("handovers/$handoverId/step-2-inspection") {
             setBody(buildJsonObject { put("checklist_passed", passed) }.toString())
         }
@@ -92,6 +104,10 @@ class ProtocolRemoteDataSource @Inject constructor(
         if (!response.status.isSuccess()) {
             throw IllegalStateException(parseError(raw, "No se pudo registrar la inspección"))
         }
+        val data = json.parseToJsonElement(raw).jsonObject["data"]?.jsonObject
+        val pin = data?.get("handover_pin")?.jsonPrimitive?.content
+        val qrPayload = data?.get("qr_payload")?.jsonPrimitive?.content
+        return pin to qrPayload
     }
 
     suspend fun uploadSignedFile(

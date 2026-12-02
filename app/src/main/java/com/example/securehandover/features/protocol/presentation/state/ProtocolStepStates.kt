@@ -42,6 +42,8 @@ data class Step2QrUiState(
     val isSubmitting: Boolean = false,
     val handover: ProtocolHandover? = null,
     val sellerAuthorizedLocally: Boolean = false,
+    val serverPin: String? = null,
+    val serverQrPayload: String? = null,
     val manualPinInput: String = "",
     val biometricMessage: String? = null,
     val showQrScanner: Boolean = false,

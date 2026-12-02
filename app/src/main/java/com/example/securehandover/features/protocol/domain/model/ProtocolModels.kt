@@ -9,6 +9,7 @@ data class ProtocolHandover(
     val meetingPoint: ProtocolMeetingPoint,
     val buyerGpsVerified: Boolean,
     val sellerGpsVerified: Boolean,
+    val inspectionPassed: Boolean = false,
     val listingTitle: String,
     val listingImageUrl: String?,
     val listingPriceMxn: Double,

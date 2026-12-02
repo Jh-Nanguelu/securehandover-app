@@ -25,6 +25,7 @@ fun ProtocolHandoverDto.toDomain(): ProtocolHandover {
         meetingPoint = point,
         buyerGpsVerified = buyerGpsVerified,
         sellerGpsVerified = sellerGpsVerified,
+        inspectionPassed = inspectionPassed,
         listingTitle = listing?.title?.ifBlank { "Artículo" } ?: "Artículo",
         listingImageUrl = listing?.images
             ?.sortedBy { it.orderIndex }

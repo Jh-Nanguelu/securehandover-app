@@ -28,7 +28,7 @@ class ProtocolRepositoryImpl @Inject constructor(
     override suspend fun verifyQrCode(handoverId: String, qrCode: String) =
         remoteDataSource.stepVerifyQr(handoverId, qrCode)
 
-    override suspend fun confirmInspection(handoverId: String, passed: Boolean) =
+    override suspend fun confirmInspection(handoverId: String, passed: Boolean): Pair<String?, String?> =
         remoteDataSource.stepInspection(handoverId, passed)
 
     override suspend fun submitEvidencePhotos(handoverId: String, photoBytes: List<ByteArray>) {

@@ -31,7 +31,7 @@ import com.example.securehandover.core.ui.theme.SecondaryText
 import com.example.securehandover.core.ui.theme.SurfaceColor
 import com.example.securehandover.features.protocol.presentation.components.*
 import com.example.securehandover.features.protocol.presentation.viewmodel.ProtocolSharedViewModel
-import com.example.securehandover.features.protocol.presentation.viewmodel.ProtocolStep2QrViewModel
+import com.example.securehandover.features.protocol.presentation.viewmodel.review.ProtocolStep2QrViewModel
 
 @Composable
 fun HandoverProtocolStep2Screen(
@@ -61,62 +61,81 @@ fun HandoverProtocolStep2Screen(
         viewModel.loadHandover(handoverId)
     }
 
+    tailrec fun android.content.Context.findFragmentActivity(): FragmentActivity? = when (this) {
+        is FragmentActivity -> this
+        is android.content.ContextWrapper -> baseContext.findFragmentActivity()
+        else -> null
+    }
+
     fun launchBiometricPrompt() {
         viewModel.setBiometricMessage(null)
-        val activity = context as? FragmentActivity
+        val activity = context.findFragmentActivity()
         if (activity == null) {
-            viewModel.setBiometricMessage("No se pudo abrir el lector de huella en esta pantalla.")
+            viewModel.setBiometricMessage("No se pudo obtener la actividad biométrica.")
             return
         }
 
-        val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                BiometricManager.Authenticators.BIOMETRIC_WEAK
+        val isApi30Plus = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R
+        val authenticators = if (isApi30Plus) {
+            BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                    BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                    BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        } else {
+            BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                    BiometricManager.Authenticators.BIOMETRIC_WEAK
+        }
 
         when (BiometricManager.from(activity).canAuthenticate(authenticators)) {
             BiometricManager.BIOMETRIC_SUCCESS -> Unit
             BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> {
-                viewModel.setBiometricMessage("Registra una huella digital en los ajustes del teléfono.")
+                viewModel.setBiometricMessage("Registra una huella o PIN de bloqueo en los ajustes del teléfono.")
                 return
             }
             else -> {
-                viewModel.setBiometricMessage("El lector de huella no está disponible.")
+                viewModel.setBiometricMessage("La autenticación biométrica no está disponible en este dispositivo.")
                 return
             }
         }
 
-        val prompt = BiometricPrompt(
-            activity,
-            ContextCompat.getMainExecutor(activity),
-            object : BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                    super.onAuthenticationSucceeded(result)
-                    viewModel.onSellerBiometricSuccess(handoverId)
-                }
+        runCatching {
+            val prompt = BiometricPrompt(
+                activity,
+                ContextCompat.getMainExecutor(activity),
+                object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                        super.onAuthenticationSucceeded(result)
+                        viewModel.onSellerBiometricSuccess(handoverId)
+                    }
 
-                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                    super.onAuthenticationError(errorCode, errString)
-                    if (errorCode != BiometricPrompt.ERROR_USER_CANCELED &&
-                        errorCode != BiometricPrompt.ERROR_NEGATIVE_BUTTON
-                    ) {
-                        viewModel.setBiometricMessage(errString.toString())
+                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                        super.onAuthenticationError(errorCode, errString)
+                        if (errorCode != BiometricPrompt.ERROR_USER_CANCELED &&
+                            errorCode != BiometricPrompt.ERROR_NEGATIVE_BUTTON
+                        ) {
+                            viewModel.setBiometricMessage(errString.toString())
+                        }
+                    }
+
+                    override fun onAuthenticationFailed() {
+                        super.onAuthenticationFailed()
+                        viewModel.setBiometricMessage("Huella no reconocida. Intenta nuevamente.")
                     }
                 }
+            )
 
-                override fun onAuthenticationFailed() {
-                    super.onAuthenticationFailed()
-                    viewModel.setBiometricMessage("Huella no reconocida. Intenta nuevamente.")
-                }
-            }
-        )
-
-        prompt.authenticate(
-            BiometricPrompt.PromptInfo.Builder()
-                .setTitle("Autorización con huella del vendedor")
-                .setSubtitle("Confirma tu huella para liberar el código QR de entrega")
-                .setNegativeButtonText("Cancelar")
+            val promptInfoBuilder = BiometricPrompt.PromptInfo.Builder()
+                .setTitle("Autorización del vendedor")
+                .setSubtitle("Confirma tu identidad para liberar el código QR de entrega")
                 .setAllowedAuthenticators(authenticators)
-                .build()
-        )
+
+            if (!isApi30Plus) {
+                promptInfoBuilder.setNegativeButtonText("Cancelar")
+            }
+
+            prompt.authenticate(promptInfoBuilder.build())
+        }.onFailure { e ->
+            viewModel.setBiometricMessage(e.message ?: "Error al abrir el lector biométrico.")
+        }
     }
 
     if (uiState.showQrScanner) {

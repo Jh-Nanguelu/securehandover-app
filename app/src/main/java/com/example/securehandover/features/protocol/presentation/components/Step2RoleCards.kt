@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -16,8 +17,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -145,6 +148,8 @@ fun BuyerPinVerificationCard(
     onPinChange: (String) -> Unit,
     onValidatePin: () -> Unit
 ) {
+    val focusManager = LocalFocusManager.current
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
@@ -178,16 +183,56 @@ fun BuyerPinVerificationCard(
             ) {
                 OutlinedTextField(
                     value = pinValue,
-                    onValueChange = onPinChange,
-                    placeholder = { Text("Ej. 641982", fontSize = 13.sp) },
+                    onValueChange = { input ->
+                        onPinChange(input)
+                        if (input.filter { it.isDigit() }.length == 6) {
+                            focusManager.clearFocus()
+                        }
+                    },
+                    placeholder = {
+                        Text(
+                            text = "Ej. 641982",
+                            fontSize = 13.sp,
+                            color = SecondaryText
+                        )
+                    },
+                    textStyle = LocalTextStyle.current.copy(
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 2.sp,
+                        color = PrimaryText
+                    ),
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        imeAction = ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            focusManager.clearFocus()
+                            if (pinValue.length == 6 && !isSubmitting) {
+                                onValidatePin()
+                            }
+                        }
+                    ),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = PrimaryText,
+                        unfocusedTextColor = PrimaryText,
+                        focusedContainerColor = SurfaceColor,
+                        unfocusedContainerColor = SurfaceColor,
+                        cursorColor = ActionGreen,
+                        focusedBorderColor = ActionGreen,
+                        unfocusedBorderColor = BorderColor
+                    ),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.weight(1f)
                 )
 
                 Button(
-                    onClick = onValidatePin,
+                    onClick = {
+                        focusManager.clearFocus()
+                        onValidatePin()
+                    },
                     enabled = pinValue.length == 6 && !isSubmitting,
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
