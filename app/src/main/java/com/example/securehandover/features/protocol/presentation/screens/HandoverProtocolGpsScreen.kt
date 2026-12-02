@@ -99,6 +99,7 @@ fun HandoverProtocolGpsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(SurfaceColor)
+                    .navigationBarsPadding()
             ) {
                 GlobalBottomActionBar(
                     infoText = uiState.errorMessage

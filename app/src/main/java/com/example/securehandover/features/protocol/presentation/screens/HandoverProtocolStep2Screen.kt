@@ -1,27 +1,34 @@
 package com.example.securehandover.features.protocol.presentation.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import com.example.securehandover.R
 import com.example.securehandover.core.components.bars.GlobalBottomActionBar
 import com.example.securehandover.core.components.headers.ScreenHeaderIndicator
 import com.example.securehandover.core.components.scaffold.AppScaffold
-import com.example.securehandover.core.ui.theme.*
-import com.example.securehandover.features.identity.presentation.components.SelfiePreviewCard
+import com.example.securehandover.core.ui.theme.PrimaryText
+import com.example.securehandover.core.ui.theme.SecondaryText
+import com.example.securehandover.core.ui.theme.SurfaceColor
 import com.example.securehandover.features.protocol.presentation.components.*
 import com.example.securehandover.features.protocol.presentation.viewmodel.ProtocolViewModel
 
@@ -34,19 +41,98 @@ fun HandoverProtocolStep2Screen(
     onReportFreezeClick: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    var showFreezeDialog by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val handover = uiState.handover
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            viewModel.setShowQrScanner(true)
+        } else {
+            viewModel.setBiometricMessage("Activa el permiso de cámara o ingresa el PIN de 6 dígitos.")
+        }
+    }
 
     LaunchedEffect(handoverId) {
         viewModel.loadHandover(handoverId)
     }
 
+    fun launchBiometricPrompt() {
+        viewModel.setBiometricMessage(null)
+        val activity = context as? FragmentActivity
+        if (activity == null) {
+            viewModel.setBiometricMessage("No se pudo abrir el lector de huella en esta pantalla.")
+            return
+        }
+
+        val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                BiometricManager.Authenticators.BIOMETRIC_WEAK
+
+        when (BiometricManager.from(activity).canAuthenticate(authenticators)) {
+            BiometricManager.BIOMETRIC_SUCCESS -> Unit
+            BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> {
+                viewModel.setBiometricMessage("Registra una huella digital en los ajustes del teléfono.")
+                return
+            }
+            else -> {
+                viewModel.setBiometricMessage("El lector de huella no está disponible.")
+                return
+            }
+        }
+
+        val prompt = BiometricPrompt(
+            activity,
+            ContextCompat.getMainExecutor(activity),
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    super.onAuthenticationSucceeded(result)
+                    viewModel.onSellerBiometricSuccess(handoverId)
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    super.onAuthenticationError(errorCode, errString)
+                    if (errorCode != BiometricPrompt.ERROR_USER_CANCELED &&
+                        errorCode != BiometricPrompt.ERROR_NEGATIVE_BUTTON
+                    ) {
+                        viewModel.setBiometricMessage(errString.toString())
+                    }
+                }
+
+                override fun onAuthenticationFailed() {
+                    super.onAuthenticationFailed()
+                    viewModel.setBiometricMessage("Huella no reconocida. Intenta nuevamente.")
+                }
+            }
+        )
+
+        prompt.authenticate(
+            BiometricPrompt.PromptInfo.Builder()
+                .setTitle("Autorización con huella del vendedor")
+                .setSubtitle("Confirma tu huella para liberar el código QR de entrega")
+                .setNegativeButtonText("Cancelar")
+                .setAllowedAuthenticators(authenticators)
+                .build()
+        )
+    }
+
+    if (uiState.showQrScanner) {
+        QrScannerDialog(
+            onDismiss = { viewModel.setShowQrScanner(false) },
+            onQrScanned = { scannedValue ->
+                viewModel.setShowQrScanner(false)
+                viewModel.verifyQrCode(handoverId, scannedValue, onContinueClick)
+            }
+        )
+    }
+
     FreezeHandoverDialog(
-        visible = showFreezeDialog,
+        visible = uiState.showFreezeDialog,
         isSubmitting = uiState.isSubmitting,
-        onDismiss = { showFreezeDialog = false },
+        onDismiss = { viewModel.setShowFreezeDialog(false) },
         onConfirmFreeze = { reason ->
             viewModel.freezeHandover(handoverId, reason) {
-                showFreezeDialog = false
+                viewModel.setShowFreezeDialog(false)
                 onReportFreezeClick()
             }
         }
@@ -60,13 +146,62 @@ fun HandoverProtocolStep2Screen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(SurfaceColor)
+                    .navigationBarsPadding()
             ) {
-                GlobalBottomActionBar(
-                    infoText = uiState.errorMessage ?: "Confirma que el artículo fue inspeccionado físicamente.",
-                    buttonText = if (uiState.isSubmitting) "Registrando…" else "Aprobar inspección",
-                    onButtonClick = { viewModel.confirmInspection(handoverId, onContinueClick) }
-                )
-                FreezeActionFooter(onClick = { showFreezeDialog = true })
+                if (uiState.isSeller) {
+                    GlobalBottomActionBar(
+                        infoText = uiState.biometricMessage
+                            ?: uiState.errorMessage
+                            ?: if (uiState.sellerCodeUnlocked) {
+                                "Muestra este QR al comprador para que él continúe con las fotos y firma de voz."
+                            } else {
+                                "Valida tu huella digital para liberar el código QR de entrega."
+                            },
+                        buttonText = when {
+                            uiState.isSubmitting -> "Validando…"
+                            uiState.sellerCodeUnlocked -> "Actualizar estado"
+                            else -> "Autorizar con huella"
+                        },
+                        onButtonClick = {
+                            if (uiState.sellerCodeUnlocked) {
+                                viewModel.loadHandover(handoverId)
+                            } else {
+                                launchBiometricPrompt()
+                            }
+                        }
+                    )
+                } else {
+                    GlobalBottomActionBar(
+                        infoText = uiState.biometricMessage
+                            ?: uiState.errorMessage
+                            ?: if (uiState.buyerQrVerified) {
+                                "Código QR verificado. Ya puedes tomar las fotos de evidencia."
+                            } else {
+                                "Pide al vendedor su código QR y escanéalo para continuar."
+                            },
+                        buttonText = when {
+                            uiState.isSubmitting -> "Verificando…"
+                            uiState.buyerQrVerified -> "Continuar a evidencia"
+                            else -> "Escanear QR del vendedor"
+                        },
+                        onButtonClick = {
+                            if (uiState.buyerQrVerified) {
+                                onContinueClick()
+                            } else {
+                                val granted = ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.CAMERA
+                                ) == PackageManager.PERMISSION_GRANTED
+                                if (granted) {
+                                    viewModel.setShowQrScanner(true)
+                                } else {
+                                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                }
+                            }
+                        }
+                    )
+                }
+                FreezeActionFooter(onClick = { viewModel.setShowFreezeDialog(true) })
             }
         }
     ) { innerPadding ->
@@ -75,26 +210,34 @@ fun HandoverProtocolStep2Screen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             ScreenHeaderIndicator(
                 stepTitle = "07 / PROTOCOLO DE ENTREGA",
-                roleText = uiState.handover?.roleLabel ?: "Comprador"
+                roleText = handover?.roleLabel ?: if (uiState.isSeller) "Vendedor" else "Comprador"
             )
 
             ProtocolProgressBar(activeStep = 2)
 
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "Autorización del vendedor.",
-                    fontSize = 26.sp,
+                    text = if (uiState.isSeller) {
+                        "Solo tú puedes autorizar la entrega."
+                    } else {
+                        "Verifica el código del vendedor."
+                    },
+                    fontSize = 24.sp,
                     fontWeight = FontWeight.Bold,
                     color = PrimaryText,
-                    lineHeight = 30.sp
+                    lineHeight = 28.sp
                 )
                 Text(
-                    text = "El vendedor confirma la entrega en persona mientras revisas el estado físico del artículo.",
+                    text = if (uiState.isSeller) {
+                        "Tu huella libera el código QR. El comprador debe escanearlo para tomar las fotos de recepción."
+                    } else {
+                        "Cuando el vendedor autorice con su huella, escanea su código QR o ingresa el PIN de 6 dígitos."
+                    },
                     fontSize = 13.sp,
                     color = SecondaryText,
                     lineHeight = 18.sp
@@ -102,83 +245,28 @@ fun HandoverProtocolStep2Screen(
             }
 
             ProtocolProductHeaderCard(
-                handover = uiState.handover,
+                handover = handover,
                 formattedAmount = uiState.formattedAgreedAmount
             )
 
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(ExitColor)
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_shield_check),
-                        contentDescription = null,
-                        tint = ActionGreen,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Text(
-                        text = "Ubicación confirmada en ${uiState.handover?.meetingPoint?.name ?: "punto seguro"}",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = ActionGreen
-                    )
-                }
-            }
-
-            SelfiePreviewCard()
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(ExitColor)
-                    .padding(18.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_shield_check),
-                        contentDescription = null,
-                        tint = ActionGreen,
-                        modifier = Modifier
-                            .size(24.dp)
-                            .padding(top = 2.dp)
-                    )
-
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = "Autorización biométrica única",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = ActionGreen
-                        )
-                        val sellerName = uiState.handover?.sellerName ?: "el vendedor"
-                        Text(
-                            text = "Solo $sellerName puede validar la entrega. Su identidad está cotejada con su INE verificado.",
-                            fontSize = 12.sp,
-                            color = ActionGreen,
-                            lineHeight = 16.sp
-                        )
+            if (uiState.isSeller) {
+                SellerBiometricStatusSection(
+                    isUnlocked = uiState.sellerCodeUnlocked,
+                    formattedPin = viewModel.getDeterministicPin(handoverId),
+                    qrPayload = viewModel.getQrPayload(handoverId)
+                )
+            } else {
+                BuyerPinVerificationCard(
+                    pinValue = uiState.manualPinInput,
+                    isSubmitting = uiState.isSubmitting,
+                    onPinChange = viewModel::onManualPinChanged,
+                    onValidatePin = {
+                        viewModel.submitManualPin(handoverId, onContinueClick)
                     }
-                }
+                )
             }
 
-            Text(
-                text = "Mantengan la ubicación activa durante todo el protocolo de entrega.",
-                fontSize = 12.sp,
-                color = SecondaryText,
-                lineHeight = 16.sp
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 }

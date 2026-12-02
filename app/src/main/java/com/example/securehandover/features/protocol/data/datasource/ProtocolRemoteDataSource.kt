@@ -57,7 +57,7 @@ class ProtocolRemoteDataSource @Inject constructor(
         }
     }
 
-    suspend fun stepGps(handoverId: String, latitude: Double, longitude: Double) {
+    suspend fun stepGps(handoverId: String, latitude: Double, longitude: Double): Boolean {
         val response = httpClient.post("handovers/$handoverId/step-1-gps") {
             setBody(buildJsonObject {
                 put("latitude", latitude)
@@ -67,6 +67,20 @@ class ProtocolRemoteDataSource @Inject constructor(
         val raw = response.bodyAsText()
         if (!response.status.isSuccess()) {
             throw IllegalStateException(parseError(raw, "No se pudo validar el GPS"))
+        }
+        val data = json.parseToJsonElement(raw).jsonObject["data"]?.jsonObject
+        return data?.get("both_arrived")?.jsonPrimitive?.content?.toBooleanStrictOrNull() ?: false
+    }
+
+    suspend fun stepVerifyQr(handoverId: String, qrCode: String) {
+        val response = httpClient.post("handovers/$handoverId/step-2-verify-qr") {
+            setBody(buildJsonObject {
+                put("qr_code", qrCode)
+            }.toString())
+        }
+        val raw = response.bodyAsText()
+        if (!response.status.isSuccess()) {
+            throw IllegalStateException(parseError(raw, "Código QR inválido"))
         }
     }
 

@@ -1,32 +1,33 @@
 package com.example.securehandover.features.protocol.presentation.screens
 
-import android.graphics.Bitmap
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import com.example.securehandover.R
 import com.example.securehandover.core.components.bars.GlobalBottomActionBar
 import com.example.securehandover.core.components.headers.ScreenHeaderIndicator
 import com.example.securehandover.core.components.scaffold.AppScaffold
-import com.example.securehandover.core.ui.theme.*
+import com.example.securehandover.core.ui.theme.PrimaryText
+import com.example.securehandover.core.ui.theme.SecondaryText
+import com.example.securehandover.core.ui.theme.SurfaceColor
 import com.example.securehandover.features.protocol.presentation.components.*
 import com.example.securehandover.features.protocol.presentation.viewmodel.ProtocolViewModel
-import java.io.ByteArrayOutputStream
 
 @Composable
 fun HandoverProtocolStep3Screen(
@@ -37,39 +38,59 @@ fun HandoverProtocolStep3Screen(
     onReportFreezeClick: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    var slotPhotos: Map<Int, ByteArray> by remember { mutableStateOf(emptyMap()) }
-    var activeSlotIndex by remember { mutableIntStateOf(0) }
-    var showFreezeDialog by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val handover = uiState.handover
 
     LaunchedEffect(handoverId) {
         viewModel.loadHandover(handoverId)
     }
 
-    fun Bitmap.asJpeg(): ByteArray = ByteArrayOutputStream().use { stream ->
-        compress(Bitmap.CompressFormat.JPEG, 90, stream)
-        stream.toByteArray()
+    val takePictureLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { saved ->
+        viewModel.onStep3FullPhotoCaptured(context, handoverId, saved)
     }
 
-    val cameraLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.TakePicturePreview()
-    ) { bitmap ->
-        if (bitmap != null) {
-            slotPhotos = slotPhotos + (activeSlotIndex to bitmap.asJpeg())
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            val uri = viewModel.prepareStep3CaptureUri(
+                context = context,
+                handoverId = handoverId,
+                slot = uiState.step3ActiveSlot
+            )
+            takePictureLauncher.launch(uri)
+        } else {
+            viewModel.setStep3CameraError("Activa el permiso de cámara para capturar la evidencia.")
         }
     }
 
-    fun captureForSlot(slot: Int) {
-        activeSlotIndex = slot
-        cameraLauncher.launch(null)
+    fun requestPhotoForSlot(slot: Int) {
+        val uri = viewModel.prepareStep3CaptureUri(
+            context = context,
+            handoverId = handoverId,
+            slot = slot
+        )
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.CAMERA
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (granted) {
+            takePictureLauncher.launch(uri)
+        } else {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
     }
 
     FreezeHandoverDialog(
-        visible = showFreezeDialog,
+        visible = uiState.showFreezeDialog,
         isSubmitting = uiState.isSubmitting,
-        onDismiss = { showFreezeDialog = false },
+        onDismiss = { viewModel.setShowFreezeDialog(false) },
         onConfirmFreeze = { reason ->
             viewModel.freezeHandover(handoverId, reason) {
-                showFreezeDialog = false
+                viewModel.setShowFreezeDialog(false)
                 onReportFreezeClick()
             }
         }
@@ -83,29 +104,27 @@ fun HandoverProtocolStep3Screen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(SurfaceColor)
+                    .navigationBarsPadding()
             ) {
                 GlobalBottomActionBar(
-                    infoText = uiState.errorMessage
-                        ?: if (slotPhotos.isEmpty()) "Toma al menos una fotografía del producto."
-                        else "${slotPhotos.size} fotografía(s) listas para cifrar.",
+                    infoText = uiState.step3CameraError
+                        ?: uiState.errorMessage
+                        ?: "${uiState.step3CapturedCount} de 2 fotos obligatorias",
                     buttonText = when {
-                        uiState.isSubmitting -> "Subiendo…"
-                        slotPhotos.isEmpty() -> "Tomar evidencia"
-                        else -> "Subir y continuar"
+                        uiState.isSubmitting -> "Subiendo evidencia…"
+                        !uiState.step3Photos.containsKey(0) -> "Tomar foto 1 (Paquete)"
+                        !uiState.step3Photos.containsKey(1) -> "Tomar foto 2 (Funcionando)"
+                        else -> "Continuar a firma de voz"
                     },
                     onButtonClick = {
-                        if (slotPhotos.isEmpty()) {
-                            captureForSlot(0)
-                        } else {
-                            viewModel.submitEvidencePhotos(
-                                handoverId = handoverId,
-                                photoBytes = slotPhotos.toSortedMap().values.toList(),
-                                onSuccess = onContinueClick
-                            )
+                        when {
+                            !uiState.step3Photos.containsKey(0) -> requestPhotoForSlot(0)
+                            !uiState.step3Photos.containsKey(1) -> requestPhotoForSlot(1)
+                            else -> viewModel.uploadStep3MandatoryPhotos(handoverId, onContinueClick)
                         }
                     }
                 )
-                FreezeActionFooter(onClick = { showFreezeDialog = true })
+                FreezeActionFooter(onClick = { viewModel.setShowFreezeDialog(true) })
             }
         }
     ) { innerPadding ->
@@ -114,26 +133,27 @@ fun HandoverProtocolStep3Screen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             ScreenHeaderIndicator(
                 stepTitle = "08 / PROTOCOLO DE ENTREGA",
-                roleText = uiState.handover?.roleLabel ?: "Comprador"
+                roleText = handover?.roleLabel ?: "Comprador"
             )
 
             ProtocolProgressBar(activeStep = 3)
 
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "Escaneo y evidencia fotográfica.",
-                    fontSize = 26.sp,
+                    text = "Comprueba. Luego documenta.",
+                    fontSize = 24.sp,
                     fontWeight = FontWeight.Bold,
                     color = PrimaryText,
-                    lineHeight = 30.sp
+                    lineHeight = 28.sp
                 )
+                val sellerFirstName = handover?.sellerName?.substringBefore(" ") ?: "el vendedor"
                 Text(
-                    text = "Toma fotos del producto y del paquete tal como los recibes en el punto de encuentro.",
+                    text = "Código de $sellerFirstName verificado. Toma ambas fotos con la cámara antes de continuar.",
                     fontSize = 13.sp,
                     color = SecondaryText,
                     lineHeight = 18.sp
@@ -141,74 +161,34 @@ fun HandoverProtocolStep3Screen(
             }
 
             ProtocolProductHeaderCard(
-                handover = uiState.handover,
+                handover = handover,
                 formattedAmount = uiState.formattedAgreedAmount
             )
 
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                EvidencePhotoSlotCard(
-                    title = "1. Estado del producto",
-                    subtitlePending = "Toca para capturar el estado general",
-                    isCaptured = slotPhotos.containsKey(0),
-                    iconRes = R.drawable.ic_camera,
-                    onClick = { captureForSlot(0) }
-                )
+            QrScannedConfirmationBanner(
+                pinCode = viewModel.getDeterministicPin(handoverId),
+                handoverCode = handover?.handoverCode ?: handoverId.take(8).uppercase()
+            )
 
-                EvidencePhotoSlotCard(
-                    title = "2. Número de serie o detalle",
-                    subtitlePending = "Toca para capturar serie o etiqueta",
-                    isCaptured = slotPhotos.containsKey(1),
-                    iconRes = R.drawable.ic_id_card,
-                    onClick = { captureForSlot(1) }
-                )
+            MandatoryEvidencePhotoCard(
+                title = "Paquete y contenido",
+                emptyHint = "Toca para fotografiar la caja, accesorios y estado",
+                capturedHint = "Caja, accesorios y estado al recibir",
+                photoBytes = uiState.step3Photos[0],
+                onCaptureClick = { requestPhotoForSlot(0) }
+            )
 
-                EvidencePhotoSlotCard(
-                    title = "3. Empaque y accesorios",
-                    subtitlePending = "Toca para tomar foto opcional",
-                    isCaptured = slotPhotos.containsKey(2),
-                    iconRes = R.drawable.ic_camera,
-                    onClick = { captureForSlot(2) }
-                )
-            }
+            MandatoryEvidencePhotoCard(
+                title = "Producto funcionando",
+                emptyHint = "Toca para fotografiar el artículo encendido o probado",
+                capturedHint = "Enciende y prueba el artículo antes de fotografiar",
+                photoBytes = uiState.step3Photos[1],
+                onCaptureClick = { requestPhotoForSlot(1) }
+            )
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(ExitColor)
-                    .padding(18.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_shield_check),
-                        contentDescription = null,
-                        tint = ActionGreen,
-                        modifier = Modifier
-                            .size(24.dp)
-                            .padding(top = 2.dp)
-                    )
+            DisputeWarningCallout()
 
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = "Evidencia inmutable",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = ActionGreen
-                        )
-                        Text(
-                            text = "Registren cualquier detalle estético previo antes de firmar. Las fotos se cifran y adjuntan al acta digital.",
-                            fontSize = 12.sp,
-                            color = ActionGreen,
-                            lineHeight = 16.sp
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 }

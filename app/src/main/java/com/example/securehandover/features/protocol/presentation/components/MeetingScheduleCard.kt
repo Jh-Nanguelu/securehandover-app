@@ -99,10 +99,15 @@ fun MeetingScheduleCard(
     )
 
     if (showEditDialog) {
-        var searchQuery by remember { mutableStateOf(pointName) }
-        var selectedPlaceName by remember { mutableStateOf(pointName) }
-        var selectedLat by remember { mutableDoubleStateOf(handover?.meetingPoint?.lat ?: 16.7516) }
-        var selectedLng by remember { mutableDoubleStateOf(handover?.meetingPoint?.lng ?: -93.1030) }
+        val currentPoint = handover?.meetingPoint
+        var searchQuery by remember(currentPoint?.name) { mutableStateOf(pointName) }
+        var selectedPlaceName by remember(currentPoint?.name) { mutableStateOf(pointName) }
+        var selectedLat by remember(currentPoint?.lat) {
+            mutableDoubleStateOf(currentPoint?.lat ?: 16.7516)
+        }
+        var selectedLng by remember(currentPoint?.lng) {
+            mutableDoubleStateOf(currentPoint?.lng ?: -93.1030)
+        }
         var suggestions by remember { mutableStateOf<List<PlaceSearchSuggestion>>(emptyList()) }
         var isSearching by remember { mutableStateOf(false) }
 

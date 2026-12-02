@@ -102,6 +102,9 @@ dependencies {
     implementation(libs.mlkit.barcode.scanning)
 
     implementation(libs.osmdroid.android)
+
+    implementation(libs.androidx.biometric)
+    implementation(libs.zxing.core)
 }
 
 configurations.all {

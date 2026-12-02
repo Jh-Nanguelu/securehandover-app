@@ -22,8 +22,11 @@ class ProtocolRepositoryImpl @Inject constructor(
         scheduledAt: String?
     ) = remoteDataSource.updateMeetingPoint(handoverId, name, lat, lng, scheduledAt)
 
-    override suspend fun validateGps(handoverId: String, latitude: Double, longitude: Double) =
+    override suspend fun validateGps(handoverId: String, latitude: Double, longitude: Double): Boolean =
         remoteDataSource.stepGps(handoverId, latitude, longitude)
+
+    override suspend fun verifyQrCode(handoverId: String, qrCode: String) =
+        remoteDataSource.stepVerifyQr(handoverId, qrCode)
 
     override suspend fun confirmInspection(handoverId: String, passed: Boolean) =
         remoteDataSource.stepInspection(handoverId, passed)

@@ -12,7 +12,8 @@ interface ProtocolRepository {
         lng: Double,
         scheduledAt: String?
     )
-    suspend fun validateGps(handoverId: String, latitude: Double, longitude: Double)
+    suspend fun validateGps(handoverId: String, latitude: Double, longitude: Double): Boolean
+    suspend fun verifyQrCode(handoverId: String, qrCode: String)
     suspend fun confirmInspection(handoverId: String, passed: Boolean)
     suspend fun submitEvidencePhotos(handoverId: String, photoBytes: List<ByteArray>)
     suspend fun submitVoiceSignature(handoverId: String, audioBytes: ByteArray, durationSeconds: Double)
