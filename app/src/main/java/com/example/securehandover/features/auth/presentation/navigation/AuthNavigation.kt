@@ -280,7 +280,10 @@ fun NavGraphBuilder.authGraph(navController: NavController) {
     composable(route = Screen.DigitalCertificates.route) {
         DigitalCertificatesScreen(
             onBackClick = { safePop() },
-            onGoToHandoversClick = { navController.navigate(Screen.HandoversList.route) }
+            onGoToHandoversClick = { navController.navigate(Screen.HandoversList.route) },
+            onCertificateClick = { handoverId ->
+                navController.navigate(Screen.ProtocolStep5.createRoute(handoverId))
+            }
         )
     }
 
