@@ -3,7 +3,8 @@ package com.example.securehandover.features.protocol.presentation.viewmodel
 import android.location.Location
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.securehandover.features.protocol.domain.repository.ProtocolRepository
+import com.example.securehandover.features.protocol.domain.usecase.GetProtocolHandoverUseCase
+import com.example.securehandover.features.protocol.domain.usecase.ValidateProtocolGpsUseCase
 import com.example.securehandover.features.protocol.presentation.state.Step1GpsUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,7 +16,8 @@ import javax.inject.Inject
 
 @HiltViewModel
 class ProtocolStep1GpsViewModel @Inject constructor(
-    private val repository: ProtocolRepository
+    private val getProtocolHandoverUseCase: GetProtocolHandoverUseCase,
+    private val validateProtocolGpsUseCase: ValidateProtocolGpsUseCase
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(Step1GpsUiState())
@@ -25,7 +27,7 @@ class ProtocolStep1GpsViewModel @Inject constructor(
         if (handoverId.isBlank()) return
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            runCatching { repository.getHandover(handoverId) }
+            runCatching { getProtocolHandoverUseCase(handoverId) }
                 .onSuccess { handover ->
                     _uiState.update { it.copy(isLoading = false, handover = handover) }
                 }
@@ -54,8 +56,8 @@ class ProtocolStep1GpsViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isSubmitting = true, errorMessage = null) }
             runCatching {
-                val bothArrived = repository.validateGps(handoverId, latitude, longitude)
-                val refreshed = repository.getHandover(handoverId)
+                val bothArrived = validateProtocolGpsUseCase(handoverId, latitude, longitude)
+                val refreshed = getProtocolHandoverUseCase(handoverId)
                 bothArrived to refreshed
             }.onSuccess { (bothArrived, refreshed) ->
                 val ready = bothArrived || refreshed.currentStep >= 2

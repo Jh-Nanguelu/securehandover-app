@@ -2,7 +2,9 @@ package com.example.securehandover.features.protocol.presentation.viewmodel.revi
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.securehandover.features.protocol.domain.repository.ProtocolRepository
+import com.example.securehandover.features.protocol.domain.usecase.ConfirmProtocolInspectionUseCase
+import com.example.securehandover.features.protocol.domain.usecase.GetProtocolHandoverUseCase
+import com.example.securehandover.features.protocol.domain.usecase.VerifyProtocolQrUseCase
 import com.example.securehandover.features.protocol.presentation.state.Step2QrUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,7 +16,9 @@ import javax.inject.Inject
 
 @HiltViewModel
 class ProtocolStep2QrViewModel @Inject constructor(
-    private val repository: ProtocolRepository
+    private val getProtocolHandoverUseCase: GetProtocolHandoverUseCase,
+    private val verifyProtocolQrUseCase: VerifyProtocolQrUseCase,
+    private val confirmProtocolInspectionUseCase: ConfirmProtocolInspectionUseCase
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(Step2QrUiState())
@@ -24,7 +28,7 @@ class ProtocolStep2QrViewModel @Inject constructor(
         if (handoverId.isBlank()) return
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            runCatching { repository.getHandover(handoverId) }
+            runCatching { getProtocolHandoverUseCase(handoverId) }
                 .onSuccess { handover ->
                     _uiState.update { it.copy(isLoading = false, handover = handover) }
                 }
@@ -58,7 +62,7 @@ class ProtocolStep2QrViewModel @Inject constructor(
     fun onSellerBiometricSuccess(handoverId: String) {
         viewModelScope.launch {
             _uiState.update { it.copy(isSubmitting = true, errorMessage = null) }
-            runCatching { repository.confirmInspection(handoverId, passed = true) }
+            runCatching { confirmProtocolInspectionUseCase(handoverId, passed = true) }
                 .onSuccess { (pin, qrPayload) ->
                     _uiState.update {
                         it.copy(
@@ -89,8 +93,8 @@ class ProtocolStep2QrViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isSubmitting = true, errorMessage = null) }
             runCatching {
-                repository.verifyQrCode(handoverId, qrCode)
-                repository.getHandover(handoverId)
+                verifyProtocolQrUseCase(handoverId, qrCode)
+                getProtocolHandoverUseCase(handoverId)
             }.onSuccess { updated ->
                 _uiState.update { it.copy(isSubmitting = false, handover = updated) }
                 onSuccess()

@@ -2,7 +2,7 @@ package com.example.securehandover.features.profile.presentation.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.securehandover.features.profile.domain.repository.ProfileRepository
+import com.example.securehandover.features.profile.domain.usecase.*
 import com.example.securehandover.features.profile.presentation.state.ProfileUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,7 +14,15 @@ import javax.inject.Inject
 
 @HiltViewModel
 class ProfileViewModel @Inject constructor(
-    private val repository: ProfileRepository
+    private val getProfileUseCase: GetProfileUseCase,
+    private val updateProfileUseCase: UpdateProfileUseCase,
+    private val getCertificatesUseCase: GetCertificatesUseCase,
+    private val getPaymentMethodsUseCase: GetPaymentMethodsUseCase,
+    private val addPaymentMethodUseCase: AddPaymentMethodUseCase,
+    private val deletePaymentMethodUseCase: DeletePaymentMethodUseCase,
+    private val getPreferencesUseCase: GetPreferencesUseCase,
+    private val updatePreferencesUseCase: UpdatePreferencesUseCase,
+    private val getFaqsUseCase: GetFaqsUseCase
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ProfileUiState())
@@ -23,8 +31,8 @@ class ProfileViewModel @Inject constructor(
     fun loadProfileOverview() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            val profileResult = runCatching { repository.getProfile() }
-            val methodsResult = runCatching { repository.getPaymentMethods() }
+            val profileResult = runCatching { getProfileUseCase() }
+            val methodsResult = runCatching { getPaymentMethodsUseCase() }
 
             _uiState.update { current ->
                 current.copy(
@@ -47,7 +55,7 @@ class ProfileViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isSaving = true, errorMessage = null, successMessage = null) }
             runCatching {
-                repository.updateProfile(visibleName, fullName, phone, locationZone)
+                updateProfileUseCase(visibleName, fullName, phone, locationZone)
             }.onSuccess { updated ->
                 _uiState.update {
                     it.copy(
@@ -71,7 +79,7 @@ class ProfileViewModel @Inject constructor(
     fun loadCertificates() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            runCatching { repository.getCertificates() }
+            runCatching { getCertificatesUseCase() }
                 .onSuccess { list ->
                     _uiState.update { it.copy(isLoading = false, certificates = list) }
                 }
@@ -86,7 +94,7 @@ class ProfileViewModel @Inject constructor(
     fun loadPaymentMethods() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            runCatching { repository.getPaymentMethods() }
+            runCatching { getPaymentMethodsUseCase() }
                 .onSuccess { list ->
                     _uiState.update { it.copy(isLoading = false, paymentMethods = list) }
                 }
@@ -109,8 +117,8 @@ class ProfileViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isSaving = true, errorMessage = null) }
             runCatching {
-                repository.addPaymentMethod(token, lastFour, brand, type, holderName, isDefault)
-                repository.getPaymentMethods()
+                addPaymentMethodUseCase(token, lastFour, brand, type, holderName, isDefault)
+                getPaymentMethodsUseCase()
             }.onSuccess { list ->
                 _uiState.update { it.copy(isSaving = false, paymentMethods = list) }
             }.onFailure { e ->
@@ -126,8 +134,8 @@ class ProfileViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(deletingPaymentMethodId = id, errorMessage = null) }
             runCatching {
-                repository.deletePaymentMethod(id)
-                repository.getPaymentMethods()
+                deletePaymentMethodUseCase(id)
+                getPaymentMethodsUseCase()
             }.onSuccess { list ->
                 _uiState.update { it.copy(deletingPaymentMethodId = null, paymentMethods = list) }
             }.onFailure { e ->
@@ -144,7 +152,7 @@ class ProfileViewModel @Inject constructor(
     fun loadPreferences() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            runCatching { repository.getPreferences() }
+            runCatching { getPreferencesUseCase() }
                 .onSuccess { prefs ->
                     _uiState.update { it.copy(isLoading = false, preferences = prefs) }
                 }
@@ -161,7 +169,7 @@ class ProfileViewModel @Inject constructor(
     ) {
         viewModelScope.launch {
             _uiState.update { it.copy(isSaving = true, errorMessage = null) }
-            runCatching { repository.updatePreferences(notificationsEnabled, publicLocationApprox) }
+            runCatching { updatePreferencesUseCase(notificationsEnabled, publicLocationApprox) }
                 .onSuccess { prefs ->
                     _uiState.update { it.copy(isSaving = false, preferences = prefs) }
                     onSuccess()
@@ -177,7 +185,7 @@ class ProfileViewModel @Inject constructor(
     fun loadFaqs(category: String? = null) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            runCatching { repository.getFaqs(category) }
+            runCatching { getFaqsUseCase(category) }
                 .onSuccess { list ->
                     _uiState.update { it.copy(isLoading = false, faqs = list) }
                 }

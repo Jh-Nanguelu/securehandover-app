@@ -6,6 +6,9 @@ import com.example.securehandover.features.protocol.data.mapper.toPdfPayload
 import com.example.securehandover.features.protocol.data.pdf.CertificatePdfGenerator
 import com.example.securehandover.features.protocol.data.pdf.SavedCertificatePdf
 import com.example.securehandover.features.protocol.domain.repository.ProtocolRepository
+import com.example.securehandover.features.protocol.domain.usecase.FreezeProtocolHandoverUseCase
+import com.example.securehandover.features.protocol.domain.usecase.GetProtocolHandoverUseCase
+import com.example.securehandover.features.protocol.domain.usecase.SubmitProtocolReviewUseCase
 import com.example.securehandover.features.protocol.presentation.state.ProtocolSharedUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,7 +21,10 @@ import javax.inject.Inject
 @HiltViewModel
 class ProtocolSharedViewModel @Inject constructor(
     private val repository: ProtocolRepository,
-    private val pdfGenerator: CertificatePdfGenerator
+    private val pdfGenerator: CertificatePdfGenerator,
+    private val getProtocolHandoverUseCase: GetProtocolHandoverUseCase,
+    private val freezeProtocolHandoverUseCase: FreezeProtocolHandoverUseCase,
+    private val submitProtocolReviewUseCase: SubmitProtocolReviewUseCase
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ProtocolSharedUiState())
@@ -39,7 +45,7 @@ class ProtocolSharedViewModel @Inject constructor(
             _uiState.update { it.copy(isSubmitting = true, errorMessage = null) }
             runCatching {
                 repository.updateMeetingPoint(handoverId, name, lat, lng, scheduledAt)
-                repository.getHandover(handoverId)
+                getProtocolHandoverUseCase(handoverId)
             }.onSuccess { updated ->
                 _uiState.update {
                     it.copy(
@@ -59,7 +65,7 @@ class ProtocolSharedViewModel @Inject constructor(
     fun freezeHandover(handoverId: String, reason: String, onSuccess: () -> Unit) {
         viewModelScope.launch {
             _uiState.update { it.copy(isSubmitting = true, errorMessage = null) }
-            runCatching { repository.freezeHandover(handoverId, reason) }
+            runCatching { freezeProtocolHandoverUseCase(handoverId, reason) }
                 .onSuccess {
                     _uiState.update { it.copy(isSubmitting = false, showFreezeDialog = false) }
                     onSuccess()
@@ -124,7 +130,7 @@ class ProtocolSharedViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isSubmitting = true, errorMessage = null) }
             runCatching {
-                repository.submitReview(handoverId, rating, comment)
+                submitProtocolReviewUseCase(handoverId, rating, comment)
             }.onSuccess {
                 val cert = runCatching { repository.getCertificate(handoverId) }.getOrNull()
                 _uiState.update {

@@ -20,12 +20,6 @@ import com.example.securehandover.core.components.scaffold.AppScaffold
 import com.example.securehandover.core.ui.theme.*
 import com.example.securehandover.features.profile.presentation.viewmodel.ProfileViewModel
 
-private val DEFAULT_FAQS = listOf(
-    "¿Cómo publico un artículo?" to "Añade fotos y datos en Publicar, revisa la vista previa y confirma tu anuncio.",
-    "¿Cómo se completa una entrega?" to "Ambas personas validan su ubicación y completan autorización, fotos y firma de voz. Al terminar se genera el acta.",
-    "¿Qué hago si algo no coincide?" to "No completes la entrega. En el traspaso puedes denunciar y adjuntar evidencia para revisar el caso."
-)
-
 @Composable
 fun HelpCenterScreen(
     viewModel: ProfileViewModel = hiltViewModel(),
@@ -83,14 +77,6 @@ fun HelpCenterScreen(
                         FaqItemCard(
                             question = faq.question,
                             answer = faq.answer
-                        )
-                    }
-                }
-                else -> {
-                    DEFAULT_FAQS.forEach { (question, answer) ->
-                        FaqItemCard(
-                            question = question,
-                            answer = answer
                         )
                     }
                 }
