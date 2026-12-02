@@ -2,6 +2,7 @@ package com.example.securehandover.features.protocol.presentation.screens
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
@@ -32,6 +33,8 @@ import com.example.securehandover.core.ui.theme.SurfaceColor
 import com.example.securehandover.features.protocol.presentation.components.*
 import com.example.securehandover.features.protocol.presentation.viewmodel.ProtocolSharedViewModel
 import com.example.securehandover.features.protocol.presentation.viewmodel.review.ProtocolStep2QrViewModel
+import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.seconds
 
 @Composable
 fun HandoverProtocolStep2Screen(
@@ -40,12 +43,15 @@ fun HandoverProtocolStep2Screen(
     sharedViewModel: ProtocolSharedViewModel = hiltViewModel(),
     onBackClick: () -> Unit = {},
     onContinueClick: () -> Unit = {},
+    onHandoverCompleted: () -> Unit = {},
     onReportFreezeClick: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     val handover = uiState.handover
     val sharedState by sharedViewModel.uiState.collectAsState()
+
+    val isHandoverCompleted = handover?.status == "completed" || (handover?.currentStep ?: 0) >= 5
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -59,6 +65,21 @@ fun HandoverProtocolStep2Screen(
 
     LaunchedEffect(handoverId) {
         viewModel.loadHandover(handoverId)
+    }
+
+    LaunchedEffect(isHandoverCompleted) {
+        if (isHandoverCompleted && uiState.isSeller) {
+            onHandoverCompleted()
+        }
+    }
+
+    LaunchedEffect(handoverId, uiState.isSeller, uiState.sellerCodeUnlocked, isHandoverCompleted) {
+        if (uiState.isSeller && uiState.sellerCodeUnlocked && !isHandoverCompleted) {
+            while (true) {
+                delay(4.seconds)
+                viewModel.loadHandover(handoverId)
+            }
+        }
     }
 
     tailrec fun android.content.Context.findFragmentActivity(): FragmentActivity? = when (this) {
@@ -75,7 +96,7 @@ fun HandoverProtocolStep2Screen(
             return
         }
 
-        val isApi30Plus = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R
+        val isApi30Plus = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
         val authenticators = if (isApi30Plus) {
             BiometricManager.Authenticators.BIOMETRIC_STRONG or
                     BiometricManager.Authenticators.BIOMETRIC_WEAK or
@@ -160,6 +181,8 @@ fun HandoverProtocolStep2Screen(
         }
     )
 
+    val currentStep = handover?.currentStep ?: 2
+
     AppScaffold(
         showBackButton = true,
         onBackClick = onBackClick,
@@ -174,21 +197,24 @@ fun HandoverProtocolStep2Screen(
                     GlobalBottomActionBar(
                         infoText = uiState.biometricMessage
                             ?: uiState.errorMessage
-                            ?: if (uiState.sellerCodeUnlocked) {
-                                "Muestra este QR al comprador para que él continúe con las fotos y firma de voz."
-                            } else {
-                                "Valida tu huella digital para liberar el código QR de entrega."
+                            ?: when {
+                                isHandoverCompleted -> "Traspaso completado. Ya puedes consultar el acta digital."
+                                currentStep == 3 -> "QR verificado por el comprador. Esperando que tome las 2 fotos de evidencia…"
+                                currentStep == 4 -> "Fotos registradas. Esperando la firma de voz del comprador…"
+                                uiState.sellerCodeUnlocked -> "Muestra este QR al comprador para que él continúe con las fotos y firma de voz."
+                                else -> "Valida tu huella digital para liberar el código QR de entrega."
                             },
                         buttonText = when {
                             uiState.isSubmitting -> "Validando…"
+                            isHandoverCompleted -> "Ver acta digital"
                             uiState.sellerCodeUnlocked -> "Actualizar estado"
                             else -> "Autorizar con huella"
                         },
                         onButtonClick = {
-                            if (uiState.sellerCodeUnlocked) {
-                                viewModel.loadHandover(handoverId)
-                            } else {
-                                launchBiometricPrompt()
+                            when {
+                                isHandoverCompleted -> onHandoverCompleted()
+                                uiState.sellerCodeUnlocked -> viewModel.loadHandover(handoverId)
+                                else -> launchBiometricPrompt()
                             }
                         }
                     )
@@ -231,6 +257,7 @@ fun HandoverProtocolStep2Screen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -240,7 +267,7 @@ fun HandoverProtocolStep2Screen(
                 roleText = handover?.roleLabel ?: if (uiState.isSeller) "Vendedor" else "Comprador"
             )
 
-            ProtocolProgressBar(activeStep = 2)
+            ProtocolProgressBar(activeStep = currentStep.coerceIn(2, 4))
 
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
