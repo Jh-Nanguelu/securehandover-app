@@ -1,16 +1,12 @@
 package com.example.securehandover.features.auth.presentation.navigation
 
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
@@ -23,27 +19,24 @@ import com.example.securehandover.features.auth.presentation.screens.LoginScreen
 import com.example.securehandover.features.auth.presentation.screens.RegisterScreen
 import com.example.securehandover.features.auth.presentation.screens.VerifyOtpScreen
 import com.example.securehandover.features.auth.presentation.viewmodel.AuthViewModel
-import com.example.securehandover.features.handovers.presentation.screens.HandoversListScreen
+import com.example.securehandover.features.handovers.presentation.screens.RealHandoversScreen
+import com.example.securehandover.features.home.presentation.screens.HomeScreen
 import com.example.securehandover.features.identity.presentation.screens.IdentityVerificationStep1Screen
 import com.example.securehandover.features.identity.presentation.screens.IdentityVerificationStep2Screen
+import com.example.securehandover.features.identity.presentation.viewmodel.IdentityViewModel
 import com.example.securehandover.features.listing.presentation.screens.CreateListingScreen
 import com.example.securehandover.features.listing.presentation.screens.ListingPreviewScreen
+import com.example.securehandover.features.listing.presentation.viewmodel.ListingViewModel
 import com.example.securehandover.features.offer.presentation.screens.MakeOfferScreen
 import com.example.securehandover.features.onboarding.presentation.screens.OnboardingScreen
-import com.example.securehandover.features.protocol.presentation.screens.HandoverCertificateScreen
-import com.example.securehandover.features.protocol.presentation.screens.HandoverProtocolGpsScreen
-import com.example.securehandover.features.protocol.presentation.screens.HandoverProtocolStep2Screen
-import com.example.securehandover.features.protocol.presentation.screens.HandoverProtocolStep3Screen
-import com.example.securehandover.features.protocol.presentation.screens.HandoverProtocolStep4Screen
+import com.example.securehandover.features.product.presentation.screens.ProductDetailScreen
 import com.example.securehandover.features.profile.presentation.screens.*
-import io.github.jan.supabase.SupabaseClient
+import com.example.securehandover.features.protocol.presentation.screens.*
 
-fun NavGraphBuilder.onboardingGraph(navController: NavController){
-    composable(route = Screen.Onboarding.route){
-        AppScaffold(
-            showBackButton = false
-        ) { innerPadding ->
-            Box(modifier = Modifier.padding(innerPadding)){
+fun NavGraphBuilder.onboardingGraph(navController: NavController) {
+    composable(route = Screen.Onboarding.route) {
+        AppScaffold(showBackButton = false) { innerPadding ->
+            Box(modifier = Modifier.padding(innerPadding)) {
                 OnboardingScreen(
                     onFinishOnboarding = {
                         navController.navigate(Screen.Login.route) {
@@ -56,48 +49,37 @@ fun NavGraphBuilder.onboardingGraph(navController: NavController){
     }
 }
 
-fun NavGraphBuilder.authGraph(
-    navController: NavController,
-    supabaseClient: SupabaseClient
-){
-    var isIdentityVerified by mutableStateOf(false)
-
-    fun handleBottomNav(targetRoute: String) {
-        when (targetRoute) {
-            "explorar" -> {
-                navController.navigate(Screen.Home.route) {
-                    popUpTo(Screen.Home.route) { inclusive = false }
-                    launchSingleTop = true
-                }
-            }
-            "traspasos" -> {
-                navController.navigate(Screen.HandoversList.route) {
-                    popUpTo(Screen.Home.route) { inclusive = false }
-                    launchSingleTop = true
-                }
-            }
-            "publicar" -> {
-                navController.navigate(Screen.CreateListing.route) {
-                    popUpTo(Screen.Home.route) { inclusive = false }
-                    launchSingleTop = true
-                }
-            }
-            "perfil" -> {
-                navController.navigate(Screen.Profile.route) {
-                    popUpTo(Screen.Home.route) { inclusive = false }
-                    launchSingleTop = true
-                }
-            }
+fun NavGraphBuilder.authGraph(navController: NavController) {
+    fun safePop(routeFallback: String = Screen.Home.route) {
+        if (!navController.popBackStack()) {
+            navController.navigate(routeFallback)
         }
     }
 
-    composable(route = Screen.Login.route){
+    fun handleProfileSubNav(targetRoute: String) {
+        val destination = when (targetRoute) {
+            "mis_publicaciones" -> Screen.MyListings.route
+            "identity_security" -> Screen.IdentitySecurity.route
+            "digital_certificates" -> Screen.DigitalCertificates.route
+            "payment_methods" -> Screen.PaymentMethods.route
+            "privacy_settings" -> Screen.PrivacySettings.route
+            "help_center" -> Screen.HelpCenter.route
+            "edit_profile" -> Screen.EditProfile.route
+            else -> return
+        }
+        navController.navigate(destination) {
+            launchSingleTop = true
+        }
+    }
+
+    composable(route = Screen.Login.route) {
         val viewModel: AuthViewModel = hiltViewModel()
 
         AppScaffold(
-            showBackButton = false
+            showBackButton = true,
+            onBackClick = { safePop(Screen.Onboarding.route) }
         ) { innerPadding ->
-            Box(modifier = Modifier.padding(innerPadding)){
+            Box(modifier = Modifier.padding(innerPadding)) {
                 LoginScreen(
                     viewModel = viewModel,
                     onNavigateToHome = {
@@ -113,7 +95,7 @@ fun NavGraphBuilder.authGraph(
         }
     }
 
-    composable(route = Screen.Register.route){
+    composable(route = Screen.Register.route) {
         val viewModel: AuthViewModel = hiltViewModel()
 
         AppScaffold(
@@ -123,7 +105,7 @@ fun NavGraphBuilder.authGraph(
                 navController.popBackStack()
             }
         ) { innerPadding ->
-            Box(modifier = Modifier.padding(innerPadding)){
+            Box(modifier = Modifier.padding(innerPadding)) {
                 RegisterScreen(
                     viewModel = viewModel,
                     onNavigateToVerify = { email ->
@@ -173,7 +155,7 @@ fun NavGraphBuilder.authGraph(
                 navController.popBackStack()
             }
         ) { innerPadding ->
-            Box(modifier = Modifier.padding(innerPadding)){
+            Box(modifier = Modifier.padding(innerPadding)) {
                 VerifyOtpScreen(
                     email = email,
                     isLoading = uiState.isLoading,
@@ -195,296 +177,308 @@ fun NavGraphBuilder.authGraph(
     }
 
     composable(route = Screen.Home.route) {
-        val viewModel: AuthViewModel = hiltViewModel()
-
-        com.example.securehandover.features.home.presentation.screens.HomeScreen(
-            viewModel = viewModel,
-            onBackClick = {
-                navController.popBackStack()
-            },
-            onLogoutClick = {
-                navController.navigate(Screen.Login.route) {
-                    popUpTo(Screen.Home.route) { inclusive = true }
-                }
-            },
-            onProductClick = { _ ->
-                navController.navigate(Screen.ProductDetail.route)
-            },
-            onNavigateToRoute = { route -> handleBottomNav(route) }
+        HomeScreen(
+            onProductClick = { listingId ->
+                navController.navigate(Screen.ProductDetail.createRoute(listingId))
+            }
         )
     }
 
     composable(route = Screen.HandoversList.route) {
-        HandoversListScreen(
-            onBackClick = {
-                navController.popBackStack()
-            },
-            onContinueProtocolClick = {
-                navController.navigate(Screen.HandoverProtocolGps.route)
-            },
-            onNavigateToRoute = { route -> handleBottomNav(route) }
+        RealHandoversScreen(
+            onBackClick = { safePop() },
+            onContinueProtocolClick = { handoverId, currentStep, status ->
+                val targetRoute = when {
+                    status == "completed" -> Screen.ProtocolStep5.createRoute(handoverId)
+                    currentStep <= 1 -> Screen.HandoverProtocolGps.createRoute(handoverId)
+                    currentStep == 2 -> Screen.ProtocolStep2.createRoute(handoverId)
+                    currentStep == 3 -> Screen.ProtocolStep3.createRoute(handoverId)
+                    else -> Screen.ProtocolStep4.createRoute(handoverId)
+                }
+                navController.navigate(targetRoute)
+            }
         )
     }
 
-    composable(route = Screen.CreateListing.route) {
+    composable(route = Screen.CreateListing.route) { backStackEntry ->
+        val listingViewModel: ListingViewModel = hiltViewModel(backStackEntry)
+
         CreateListingScreen(
-            onBackClick = {
-                navController.popBackStack()
-            },
+            viewModel = listingViewModel,
+            onBackClick = { safePop() },
             onPreviewClick = {
                 navController.navigate(Screen.ListingPreview.route)
             },
             onSaveDraftClick = {
-                navController.navigate(Screen.Home.route) {
+                navController.navigate(Screen.MyListings.route) {
                     popUpTo(Screen.Home.route) { inclusive = false }
-                }
-            },
-            onNavigateToRoute = { route -> handleBottomNav(route) }
-        )
-    }
-
-    composable(route = Screen.ListingPreview.route) {
-        ListingPreviewScreen(
-            onBackClick = {
-                navController.popBackStack()
-            },
-            onPublishClick = {
-                navController.navigate(Screen.Home.route) {
-                    popUpTo(Screen.Home.route) { inclusive = false }
-                }
-            },
-            onEditClick = {
-                navController.popBackStack()
-            },
-            onNavigateToRoute = { route -> handleBottomNav(route) }
-        )
-    }
-
-    composable(route = Screen.ProductDetail.route) {
-        com.example.securehandover.features.product.presentation.screens.ProductDetailScreen(
-            onBackClick = {
-                navController.popBackStack()
-            },
-            onMakeOfferClick = {
-                if (isIdentityVerified) {
-                    navController.navigate(Screen.MakeOffer.route)
-                } else {
-                    navController.navigate(Screen.IdentityStep1.route)
-                }
-            }
-        )
-    }
-
-    composable(route = Screen.IdentityStep1.route) {
-        IdentityVerificationStep1Screen(
-            onBackClick = {
-                navController.popBackStack()
-            },
-            onScanIneClick = {
-                navController.navigate(Screen.IdentityStep2.route)
-            }
-        )
-    }
-
-    composable(route = Screen.IdentityStep2.route) {
-        IdentityVerificationStep2Screen(
-            onBackClick = {
-                navController.popBackStack()
-            },
-            onStartSelfieClick = {
-                isIdentityVerified = true
-                navController.navigate(Screen.MakeOffer.route) {
-                    popUpTo(Screen.ProductDetail.route) { inclusive = false }
-                }
-            }
-        )
-    }
-
-    composable(route = Screen.MakeOffer.route) {
-        MakeOfferScreen(
-            onBackClick = {
-                navController.popBackStack()
-            },
-            onReviewOfferClick = {
-                navController.navigate(Screen.HandoverProtocolGps.route)
-            }
-        )
-    }
-
-    composable(route = Screen.HandoverProtocolGps.route) {
-        HandoverProtocolGpsScreen(
-            onBackClick = {
-                navController.popBackStack()
-            },
-            onContinueClick = {
-                navController.navigate(Screen.ProtocolStep2.route)
-            }
-        )
-    }
-
-    composable(route = Screen.ProtocolStep2.route) {
-        HandoverProtocolStep2Screen(
-            onBackClick = {
-                navController.popBackStack()
-            },
-            onContinueClick = {
-                navController.navigate(Screen.ProtocolStep3.route)
-            }
-        )
-    }
-
-    composable(route = Screen.ProtocolStep3.route) {
-        HandoverProtocolStep3Screen(
-            onBackClick = {
-                navController.popBackStack()
-            },
-            onContinueClick = {
-                navController.navigate(Screen.ProtocolStep4.route)
-            }
-        )
-    }
-
-    composable(route = Screen.ProtocolStep4.route) {
-        HandoverProtocolStep4Screen(
-            onBackClick = {
-                navController.popBackStack()
-            },
-            onFinishHandoverClick = {
-                navController.navigate(Screen.ProtocolStep5.route)
-            }
-        )
-    }
-
-    composable(route = Screen.ProtocolStep5.route) {
-        HandoverCertificateScreen(
-            onBackClick = {
-                navController.popBackStack()
-            },
-            onReturnHomeClick = {
-                navController.navigate(Screen.Home.route) {
-                    popUpTo(Screen.Home.route) { inclusive = true }
                 }
             }
         )
     }
 
     composable(route = Screen.Profile.route) {
-        val viewModel: AuthViewModel = hiltViewModel()
+        val authViewModel: AuthViewModel = hiltViewModel()
 
         ProfileScreen(
-            onBackClick = {
-                navController.popBackStack()
-            },
-            onEditProfileClick = {
-                navController.navigate(Screen.EditProfile.route)
-            },
-            onIdentitySecurityClick = {
-                navController.navigate(Screen.IdentitySecurity.route)
-            },
-            onMyListingsClick = {
-                navController.navigate(Screen.MyListings.route)
-            },
-            onDigitalCertificatesClick = {
-                navController.navigate(Screen.DigitalCertificates.route)
-            },
-            onPaymentMethodsClick = {
-                navController.navigate(Screen.PaymentMethods.route)
-            },
-            onPrivacySettingsClick = {
-                navController.navigate(Screen.PrivacySettings.route)
-            },
-            onHelpCenterClick = {
-                navController.navigate(Screen.HelpCenter.route)
-            },
+            onBackClick = { safePop() },
             onLogoutClick = {
-                viewModel.logout {
+                authViewModel.logout {
                     navController.navigate(Screen.Login.route) {
                         popUpTo(Screen.Home.route) { inclusive = true }
                     }
                 }
             },
-            onNavigateToRoute = { route -> handleBottomNav(route) }
+            onVerifyIdentityClick = {
+                navController.navigate(Screen.IdentityStep1.route)
+            },
+            onNavigateToRoute = { route ->
+                handleProfileSubNav(route)
+            }
         )
     }
+
+    // --- VISTAS HIJAS ---
 
     composable(route = Screen.EditProfile.route) {
-        EditProfileScreen(
-            onBackClick = {
-                navController.popBackStack()
-            },
-            onSaveChangesClick = { _, _ ->
-                navController.popBackStack()
-            },
-            onCancelClick = {
-                navController.popBackStack()
-            },
-            onNavigateToRoute = { route -> handleBottomNav(route) }
-        )
-    }
+        val viewModel: AuthViewModel = hiltViewModel()
 
-    composable(route = Screen.IdentitySecurity.route) {
-        IdentitySecurityScreen(
-            onBackClick = {
-                navController.popBackStack()
-            },
-            onNavigateToRoute = { route -> handleBottomNav(route) }
+        EditProfileScreen(
+            viewModel = viewModel,
+            onBackClick = { safePop() },
+            onSaveChangesClick = { _, _ -> safePop() }
         )
     }
 
     composable(route = Screen.MyListings.route) {
         MyListingsScreen(
-            onBackClick = {
-                navController.popBackStack()
-            },
-            onPreviewClick = {
-                navController.navigate(Screen.ListingPreview.route)
-            },
-            onEditDraftClick = {
-                navController.navigate(Screen.CreateListing.route)
-            },
-            onNavigateToRoute = { route -> handleBottomNav(route) }
+            onBackClick = { safePop() },
+            onPreviewClick = { listingId ->
+                navController.navigate(Screen.ProductDetail.createRoute(listingId))
+            }
+        )
+    }
+
+    composable(route = Screen.IdentitySecurity.route) {
+        val viewModel: AuthViewModel = hiltViewModel()
+        val identityStatus by viewModel.identityStatus.collectAsState()
+        val userProfile by viewModel.userProfile.collectAsState()
+
+        LaunchedEffect(viewModel) {
+            viewModel.loadProfile()
+            viewModel.loadIdentityStatus()
+        }
+
+        IdentitySecurityScreen(
+            isVerified = identityStatus?.first ?: (userProfile?.isIdentityVerified == true),
+            verificationStatus = identityStatus?.second ?: "unsubmitted",
+            onVerifyIdentityClick = { navController.navigate(Screen.IdentityStep1.route) },
+            onBackClick = { safePop() }
         )
     }
 
     composable(route = Screen.DigitalCertificates.route) {
         DigitalCertificatesScreen(
-            onBackClick = {
-                navController.popBackStack()
-            },
-            onGoToHandoversClick = {
-                navController.navigate(Screen.HandoversList.route)
-            },
-            onNavigateToRoute = { route -> handleBottomNav(route) }
+            onBackClick = { safePop() },
+            onGoToHandoversClick = { navController.navigate(Screen.HandoversList.route) },
+            onCertificateClick = { handoverId ->
+                navController.navigate(Screen.ProtocolStep5.createRoute(handoverId))
+            }
         )
     }
 
     composable(route = Screen.PaymentMethods.route) {
         PaymentMethodsScreen(
-            onBackClick = {
-                navController.popBackStack()
-            },
-            onNavigateToRoute = { route -> handleBottomNav(route) }
+            onBackClick = { safePop() }
         )
     }
 
     composable(route = Screen.PrivacySettings.route) {
         PrivacySettingsScreen(
-            onBackClick = {
-                navController.popBackStack()
-            },
-            onSavePreferencesClick = {
-                navController.popBackStack()
-            },
-            onNavigateToRoute = { route -> handleBottomNav(route) }
+            onBackClick = { safePop() },
+            onSavePreferencesClick = { safePop() }
         )
     }
 
     composable(route = Screen.HelpCenter.route) {
         HelpCenterScreen(
-            onBackClick = {
-                navController.popBackStack()
+            onBackClick = { safePop() }
+        )
+    }
+
+    composable(route = Screen.ListingPreview.route) { backStackEntry ->
+        val parentEntry = remember(backStackEntry) {
+            runCatching { navController.getBackStackEntry(Screen.CreateListing.route) }.getOrNull()
+        }
+        val listingViewModel: ListingViewModel = if (parentEntry != null) {
+            hiltViewModel(parentEntry)
+        } else {
+            hiltViewModel()
+        }
+
+        ListingPreviewScreen(
+            viewModel = listingViewModel,
+            onBackClick = { safePop() },
+            onPublishSuccess = {
+                navController.navigate(Screen.MyListings.route) {
+                    popUpTo(Screen.Home.route) { inclusive = false }
+                }
             },
-            onNavigateToRoute = { route -> handleBottomNav(route) }
+            onEditClick = { safePop() }
+        )
+    }
+
+    composable(
+        route = Screen.ProductDetail.route,
+        arguments = listOf(navArgument("listingId") { type = NavType.StringType })
+    ) { backStackEntry ->
+        val authViewModel: AuthViewModel = hiltViewModel()
+        val listingId = backStackEntry.arguments?.getString("listingId").orEmpty()
+
+        LaunchedEffect(Unit) { authViewModel.loadIdentityStatus() }
+
+        ProductDetailScreen(
+            listingId = listingId,
+            onBackClick = { safePop() },
+            onMakeOfferClick = {
+                authViewModel.refreshIdentityStatus { verified ->
+                    if (verified) {
+                        navController.navigate(Screen.MakeOffer.createRoute(listingId))
+                    } else {
+                        navController.navigate(Screen.IdentityStep1.route)
+                    }
+                }
+            }
+        )
+    }
+
+    composable(route = Screen.IdentityStep1.route) { backStackEntry ->
+        val identityViewModel: IdentityViewModel = hiltViewModel(backStackEntry)
+        IdentityVerificationStep1Screen(
+            viewModel = identityViewModel,
+            onBackClick = { safePop() },
+            onContinueToSelfie = { navController.navigate(Screen.IdentityStep2.route) }
+        )
+    }
+
+    composable(route = Screen.IdentityStep2.route) { backStackEntry ->
+        val step1Entry = remember(backStackEntry) {
+            runCatching { navController.getBackStackEntry(Screen.IdentityStep1.route) }.getOrNull()
+        }
+        val identityViewModel: IdentityViewModel = if (step1Entry != null) {
+            hiltViewModel(step1Entry)
+        } else {
+            hiltViewModel()
+        }
+
+        IdentityVerificationStep2Screen(
+            viewModel = identityViewModel,
+            onBackClick = { safePop() },
+            onVerifiedSuccess = {
+                val pendingListingId = runCatching {
+                    navController.getBackStackEntry(Screen.ProductDetail.route)
+                        .arguments?.getString("listingId")
+                }.getOrNull()
+
+                if (!pendingListingId.isNullOrBlank()) {
+                    navController.navigate(Screen.MakeOffer.createRoute(pendingListingId)) {
+                        popUpTo(Screen.IdentityStep1.route) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                } else {
+                    navController.navigate(Screen.IdentitySecurity.route) {
+                        popUpTo(Screen.IdentityStep1.route) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            }
+        )
+    }
+
+    composable(
+        route = Screen.MakeOffer.route,
+        arguments = listOf(navArgument("listingId") { type = NavType.StringType })
+    ) { backStackEntry ->
+        val listingId = backStackEntry.arguments?.getString("listingId").orEmpty()
+        MakeOfferScreen(
+            listingId = listingId,
+            onBackClick = { safePop() },
+            onReviewOfferClick = { navController.navigate(Screen.HandoversList.route) }
+        )
+    }
+
+    composable(
+        route = Screen.HandoverProtocolGps.route,
+        arguments = listOf(navArgument("handoverId") { type = NavType.StringType })
+    ) { backStackEntry ->
+        val handoverId = backStackEntry.arguments?.getString("handoverId").orEmpty()
+        HandoverProtocolGpsScreen(
+            handoverId = handoverId,
+            onBackClick = { safePop() },
+            onContinueClick = { navController.navigate(Screen.ProtocolStep2.createRoute(handoverId)) }
+        )
+    }
+
+    composable(
+        route = Screen.ProtocolStep2.route,
+        arguments = listOf(navArgument("handoverId") { type = NavType.StringType })
+    ) { backStackEntry ->
+        val handoverId = backStackEntry.arguments?.getString("handoverId").orEmpty()
+        HandoverProtocolStep2Screen(
+            handoverId = handoverId,
+            onBackClick = { safePop() },
+            onContinueClick = {
+                navController.navigate(Screen.ProtocolStep3.createRoute(handoverId))
+            },
+            onHandoverCompleted = {
+                navController.navigate(Screen.ProtocolStep5.createRoute(handoverId)) {
+                    popUpTo(Screen.ProtocolStep2.createRoute(handoverId)) { inclusive = true }
+                }
+            },
+            onReportFreezeClick = { safePop() }
+        )
+    }
+
+    composable(
+        route = Screen.ProtocolStep3.route,
+        arguments = listOf(navArgument("handoverId") { type = NavType.StringType })
+    ) { backStackEntry ->
+        val handoverId = backStackEntry.arguments?.getString("handoverId").orEmpty()
+        HandoverProtocolStep3Screen(
+            handoverId = handoverId,
+            onBackClick = { safePop() },
+            onContinueClick = { navController.navigate(Screen.ProtocolStep4.createRoute(handoverId)) }
+        )
+    }
+
+    composable(
+        route = Screen.ProtocolStep4.route,
+        arguments = listOf(navArgument("handoverId") { type = NavType.StringType })
+    ) { backStackEntry ->
+        val handoverId = backStackEntry.arguments?.getString("handoverId").orEmpty()
+        HandoverProtocolStep4Screen(
+            handoverId = handoverId,
+            onBackClick = { safePop() },
+            onFinishHandoverClick = { navController.navigate(Screen.ProtocolStep5.createRoute(handoverId)) }
+        )
+    }
+
+    composable(
+        route = Screen.ProtocolStep5.route,
+        arguments = listOf(navArgument("handoverId") {
+            type = NavType.StringType
+            defaultValue = ""
+        })
+    ) { backStackEntry ->
+        val handoverId = backStackEntry.arguments?.getString("handoverId").orEmpty()
+        HandoverCertificateScreen(
+            handoverId = handoverId,
+            onBackClick = { safePop() },
+            onReturnHomeClick = {
+                navController.navigate(Screen.Home.route) {
+                    popUpTo(Screen.Home.route) { inclusive = true }
+                }
+            }
         )
     }
 }

@@ -8,15 +8,29 @@ sealed class Screen(val route: String) {
         fun createRoute(email: String) = "verify_otp/$email"
     }
     object Home : Screen("Home")
-    object ProductDetail : Screen("product_detail")
+    object ProductDetail : Screen("product_detail/{listingId}") {
+        fun createRoute(listingId: String) = "product_detail/$listingId"
+    }
     object IdentityStep1 : Screen("identity_step_1")
     object IdentityStep2 : Screen("identity_step_2")
-    object MakeOffer : Screen("make_offer")
-    object HandoverProtocolGps : Screen("handover_protocol_gps")
-    object ProtocolStep2 : Screen("protocol_step_2")
-    object ProtocolStep3 : Screen("protocol_step_3")
-    object ProtocolStep4 : Screen("protocol_step_4")
-    object ProtocolStep5 : Screen("protocol_step_5")
+    object MakeOffer : Screen("make_offer/{listingId}") {
+        fun createRoute(listingId: String) = "make_offer/$listingId"
+    }
+    object HandoverProtocolGps : Screen("handover_protocol_gps/{handoverId}") {
+        fun createRoute(handoverId: String) = "handover_protocol_gps/$handoverId"
+    }
+    object ProtocolStep2 : Screen("protocol_step_2/{handoverId}") {
+        fun createRoute(handoverId: String) = "protocol_step_2/$handoverId"
+    }
+    object ProtocolStep3 : Screen("protocol_step_3/{handoverId}") {
+        fun createRoute(handoverId: String) = "protocol_step_3/$handoverId"
+    }
+    object ProtocolStep4 : Screen("protocol_step_4/{handoverId}") {
+        fun createRoute(handoverId: String) = "protocol_step_4/$handoverId"
+    }
+    object ProtocolStep5 : Screen("protocol_step_5?handoverId={handoverId}") {
+        fun createRoute(handoverId: String = "") = "protocol_step_5?handoverId=$handoverId"
+    }
     object HandoversList : Screen("handovers_list")
     object CreateListing : Screen("create_listing")
     object ListingPreview : Screen("listing_preview")

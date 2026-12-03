@@ -1,88 +1,68 @@
 package com.example.securehandover.features.profile.presentation.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.example.securehandover.R
 import com.example.securehandover.core.components.buttons.AppButton
 import com.example.securehandover.core.components.headers.ScreenHeaderIndicator
-import com.example.securehandover.core.components.navigation.AppNavigationBar
-import com.example.securehandover.core.components.navigation.BottomNavItem
+import com.example.securehandover.core.components.inputs.AppTextField
+import com.example.securehandover.core.components.inputs.LocationZoneField
 import com.example.securehandover.core.components.scaffold.AppScaffold
 import com.example.securehandover.core.ui.theme.*
+import com.example.securehandover.features.auth.presentation.viewmodel.AuthViewModel
 
 @Composable
 fun EditProfileScreen(
+    viewModel: AuthViewModel = hiltViewModel(),
     onBackClick: () -> Unit = {},
     onSaveChangesClick: (String, String) -> Unit = { _, _ -> },
-    onCancelClick: () -> Unit = onBackClick,
-    onNavigateToRoute: (String) -> Unit = {}
+    onCancelClick: () -> Unit = onBackClick
 ) {
-    var nameInput by remember { mutableStateOf("Diego M.") }
-    var zoneInput by remember { mutableStateOf("Roma Norte, CDMX") }
+    val userProfile by viewModel.userProfile.collectAsState()
+    var nameInput by remember { mutableStateOf("") }
+    var zoneInput by remember { mutableStateOf("") }
+    var isSaving by remember { mutableStateOf(false) }
 
-    val navItems = listOf(
-        BottomNavItem(
-            route = "explorar",
-            label = "Explorar",
-            selectedIcon = painterResource(id = R.drawable.ic_compass)
-        ),
-        BottomNavItem(
-            route = "traspasos",
-            label = "Traspasos",
-            selectedIcon = painterResource(id = R.drawable.ic_handshake)
-        ),
-        BottomNavItem(
-            route = "publicar",
-            label = "Publicar",
-            selectedIcon = painterResource(id = R.drawable.ic_plus_circle)
-        ),
-        BottomNavItem(
-            route = "perfil",
-            label = "Perfil",
-            selectedIcon = painterResource(id = R.drawable.ic_user_round)
-        )
-    )
+    LaunchedEffect(Unit) {
+        viewModel.loadProfile()
+    }
+
+    LaunchedEffect(userProfile) {
+        userProfile?.let {
+            if (nameInput.isEmpty()) nameInput = it.displayName
+            if (zoneInput.isEmpty()) zoneInput = it.locationZone.orEmpty()
+        }
+    }
 
     AppScaffold(
         showBackButton = true,
-        onBackClick = onBackClick,
-        bottomBar = {
-            AppNavigationBar(
-                items = navItems,
-                currentRoute = "perfil",
-                onNavigate = onNavigateToRoute
-            )
-        }
+        onBackClick = onBackClick
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            // Header Indicator
             ScreenHeaderIndicator(
                 stepTitle = "PERFIL / EDICIÓN",
                 showRoleBadge = false
             )
 
-            // Title & Subtitle
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = "Editar perfil",
@@ -101,7 +81,7 @@ fun EditProfileScreen(
                 )
             }
 
-            // Form Field 1: Nombre visible
+            // Campo 1: Nombre visible
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = "Nombre visible",
@@ -109,73 +89,25 @@ fun EditProfileScreen(
                     fontWeight = FontWeight.SemiBold,
                     color = PrimaryText
                 )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .background(SurfaceColor, RoundedCornerShape(12.dp))
-                        .border(BorderStroke(1.dp, BorderColor), RoundedCornerShape(12.dp))
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    BasicTextField(
-                        value = nameInput,
-                        onValueChange = { nameInput = it },
-                        textStyle = LocalTextStyle.current.copy(
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = PrimaryText
-                        ),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                Text(
-                    text = "Así te verán compradores y vendedores.",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = SecondaryText
+                AppTextField(
+                    value = nameInput,
+                    onValueChange = { nameInput = it },
+                    label = "",
+                    placeholder = "Tu nombre público",
+                    supportingText = "Así te verán compradores y vendedores."
                 )
             }
 
-            // Form Field 2: Zona
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "Zona",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = PrimaryText
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .background(SurfaceColor, RoundedCornerShape(12.dp))
-                        .border(BorderStroke(1.dp, BorderColor), RoundedCornerShape(12.dp))
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    BasicTextField(
-                        value = zoneInput,
-                        onValueChange = { zoneInput = it },
-                        textStyle = LocalTextStyle.current.copy(
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = PrimaryText
-                        ),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                Text(
-                    text = "Muestra la zona, no tu dirección exacta.",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = SecondaryText
-                )
-            }
+            // Campo 2: Zona con sugerencias reales de Maps y GPS
+            LocationZoneField(
+                value = zoneInput,
+                onValueChange = { zoneInput = it },
+                label = "Zona",
+                placeholder = "Escribe tu colonia, municipio o ciudad",
+                helperText = "Muestra la zona, no tu dirección exacta."
+            )
 
-            // Info Card: Tu identidad no cambia aquí
+            // Tarjeta informativa de identidad
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
@@ -206,11 +138,18 @@ fun EditProfileScreen(
                 }
             }
 
-            // Action Buttons
+            // Botones de acción
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 AppButton(
                     text = "Guardar cambios",
-                    onClick = { onSaveChangesClick(nameInput, zoneInput) },
+                    onClick = {
+                        isSaving = true
+                        viewModel.updateProfile(nameInput.trim(), "", zoneInput.trim()) {
+                            isSaving = false
+                            onSaveChangesClick(nameInput, zoneInput)
+                        }
+                    },
+                    isLoading = isSaving,
                     iconPainter = painterResource(id = R.drawable.ic_arrow_rigth),
                     containerColor = ActionGreen,
                     contentColor = SurfaceColor,
@@ -220,6 +159,7 @@ fun EditProfileScreen(
 
                 OutlinedButton(
                     onClick = onCancelClick,
+                    enabled = !isSaving,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp),

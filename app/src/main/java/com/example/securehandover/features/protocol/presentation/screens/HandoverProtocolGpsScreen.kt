@@ -1,35 +1,98 @@
 package com.example.securehandover.features.protocol.presentation.screens
 
-import androidx.compose.foundation.BorderStroke
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.location.LocationManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.securehandover.R
+import androidx.core.content.ContextCompat
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.example.securehandover.core.components.bars.GlobalBottomActionBar
 import com.example.securehandover.core.components.headers.ScreenHeaderIndicator
 import com.example.securehandover.core.components.scaffold.AppScaffold
-import com.example.securehandover.core.ui.theme.*
-import com.example.securehandover.features.protocol.presentation.components.GpsMapCard
+import com.example.securehandover.core.ui.theme.PrimaryText
+import com.example.securehandover.core.ui.theme.SecondaryText
+import com.example.securehandover.core.ui.theme.SurfaceColor
+import com.example.securehandover.features.protocol.presentation.components.*
+import com.example.securehandover.features.protocol.presentation.viewmodel.ProtocolSharedViewModel
+import com.example.securehandover.features.protocol.presentation.viewmodel.ProtocolStep1GpsViewModel
 
 @Composable
 fun HandoverProtocolGpsScreen(
+    handoverId: String,
+    viewModel: ProtocolStep1GpsViewModel = hiltViewModel(),
+    sharedViewModel: ProtocolSharedViewModel = hiltViewModel(),
     onBackClick: () -> Unit = {},
     onContinueClick: () -> Unit = {},
     onReportFreezeClick: () -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val uiState by viewModel.uiState.collectAsState()
+    var localGpsMessage by remember { mutableStateOf<String?>(null) }
+    var showFreezeDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(handoverId) {
+        viewModel.loadHandover(handoverId)
+    }
+
+    fun getLastKnownCoords(): Pair<Double, Double>? {
+        val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        var best: android.location.Location? = null
+        for (provider in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
+            if (!manager.isProviderEnabled(provider)) continue
+            val candidate = runCatching { manager.getLastKnownLocation(provider) }.getOrNull()
+            if (candidate != null && (best == null || candidate.time > best.time)) {
+                best = candidate
+            }
+        }
+        return best?.let { it.latitude to it.longitude }
+    }
+
+    fun validateCurrentLocation() {
+        val coords = getLastKnownCoords()
+        if (coords == null) {
+            localGpsMessage = "No hay ubicación disponible. Activa el GPS e inténtalo de nuevo."
+            return
+        }
+        viewModel.validateGps(handoverId, coords.first, coords.second) {
+            onContinueClick()
+        }
+    }
+
+    val locationPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        if (grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        ) {
+            validateCurrentLocation()
+        }
+    }
+
+    FreezeHandoverDialog(
+        visible = showFreezeDialog,
+        isSubmitting = uiState.isSubmitting,
+        onDismiss = { showFreezeDialog = false },
+        onConfirmFreeze = { reason ->
+            sharedViewModel.freezeHandover(handoverId, reason) {
+                showFreezeDialog = false
+                onReportFreezeClick()
+            }
+        }
+    )
+
     AppScaffold(
         showBackButton = true,
         onBackClick = onBackClick,
@@ -38,36 +101,37 @@ fun HandoverProtocolGpsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(SurfaceColor)
+                    .navigationBarsPadding()
             ) {
                 GlobalBottomActionBar(
-                    infoText = "Estado ilustrativo: ubicación en rango. No es una medición real.",
-                    buttonText = "Continuar a autorización",
-                    onButtonClick = onContinueClick
-                )
+                    infoText = uiState.errorMessage
+                        ?: localGpsMessage
+                        ?: uiState.infoMessage
+                        ?: "Valida tu ubicación física en el punto seguro.",
+                    buttonText = if (uiState.isSubmitting) "Validando…" else "Validar ubicación",
+                    onButtonClick = {
+                        val fine = ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.ACCESS_FINE_LOCATION
+                        ) == PackageManager.PERMISSION_GRANTED
+                        val coarse = ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.ACCESS_COARSE_LOCATION
+                        ) == PackageManager.PERMISSION_GRANTED
 
-                // Report / Freeze Link below button
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onReportFreezeClick() }
-                        .padding(bottom = 12.dp, top = 2.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_flag),
-                        contentDescription = "Denunciar y congelar",
-                        tint = RiskText,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Denunciar y congelar · adjuntar evidencia",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = RiskText
-                    )
-                }
+                        if (fine || coarse) {
+                            validateCurrentLocation()
+                        } else {
+                            locationPermission.launch(
+                                arrayOf(
+                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                    Manifest.permission.ACCESS_COARSE_LOCATION
+                                )
+                            )
+                        }
+                    }
+                )
+                FreezeActionFooter(onClick = { showFreezeDialog = true })
             }
         }
     ) { innerPadding ->
@@ -79,143 +143,13 @@ fun HandoverProtocolGpsScreen(
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            // Reusable Screen Header Indicator (06 / PROTOCOLO DE EJEMPLO + Comprador badge)
             ScreenHeaderIndicator(
-                stepTitle = "06 / PROTOCOLO DE EJEMPLO",
-                roleText = "Comprador"
+                stepTitle = "06 / PROTOCOLO DE ENTREGA",
+                roleText = uiState.handover?.roleLabel ?: "Comprador"
             )
 
-            // Protocol 4 Steps Row (GPS, Biometría, Fotos, Voz)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                // Step 1: GPS (Active)
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(ActionGreen)
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_map_pin),
-                            contentDescription = null,
-                            tint = ActionGreen,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Text(
-                            text = "GPS",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = ActionGreen
-                        )
-                    }
-                }
+            ProtocolProgressBar(activeStep = 1)
 
-                // Step 2: Biometría (Inactive)
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(BorderColor)
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_fingerprint),
-                            contentDescription = null,
-                            tint = SecondaryText,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Text(
-                            text = "Biometría",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = SecondaryText
-                        )
-                    }
-                }
-
-                // Step 3: Fotos (Inactive)
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(BorderColor)
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_camera),
-                            contentDescription = null,
-                            tint = SecondaryText,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Text(
-                            text = "Fotos",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = SecondaryText
-                        )
-                    }
-                }
-
-                // Step 4: Voz (Inactive)
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(BorderColor)
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_mic),
-                            contentDescription = null,
-                            tint = SecondaryText,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Text(
-                            text = "Voz",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = SecondaryText
-                        )
-                    }
-                }
-            }
-
-            // Headline Title & Subtitle
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = "El lugar también importa.",
@@ -224,257 +158,45 @@ fun HandoverProtocolGpsScreen(
                     color = PrimaryText,
                     lineHeight = 30.sp
                 )
-
                 Text(
                     text = "Primero, comprueba que ambas personas están en el punto de encuentro acordado.",
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.Normal,
                     color = SecondaryText,
                     lineHeight = 18.sp
                 )
             }
 
-            // Product Summary Card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Resume),
-                border = BorderStroke(1.dp, BorderColor),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(SurfaceColor),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_camera),
-                                contentDescription = null,
-                                tint = PrimaryText,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+            ProtocolProductHeaderCard(
+                handover = uiState.handover,
+                formattedAmount = uiState.formattedAgreedAmount
+            )
 
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = "Sony α7 IV · cuerpo",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = PrimaryText
-                            )
+            GpsMapCard(meetingPoint = uiState.handover?.meetingPoint)
 
-                            Text(
-                                text = "SH-02481   /   $28,000 MXN",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = SecondaryText
-                            )
-                        }
+            MeetingScheduleCard(
+                handover = uiState.handover,
+                isSubmitting = uiState.isSubmitting,
+                onRequestCurrentCoords = { onCoords ->
+                    val coords = getLastKnownCoords()
+                    if (coords != null) {
+                        onCoords(coords.first, coords.second)
+                    } else {
+                        localGpsMessage = "Activa el GPS para obtener tus coordenadas actuales."
                     }
-
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_lock_keyhole),
-                        contentDescription = null,
-                        tint = ActionGreen,
-                        modifier = Modifier.size(18.dp)
-                    )
+                },
+                onSaveScheduleAndPoint = { name, lat, lng, scheduledAt ->
+                    sharedViewModel.saveMeetingPoint(handoverId, name, lat, lng, scheduledAt)
                 }
-            }
+            )
 
-            // GPS Map Card Component
-            GpsMapCard()
+            GpsRangeStatusCard(
+                handover = uiState.handover,
+                distanceMeters = uiState.distanceMeters
+            )
 
-            // Meeting Location & Time Card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = SurfaceColor),
-                border = BorderStroke(1.dp, BorderColor),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    // Date & Time Row
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_calendar),
-                            contentDescription = null,
-                            tint = ActionGreen,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Text(
-                            text = "Sáb. 3 oct. · 12:30 h",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = PrimaryText
-                        )
-                    }
-
-                    // Meeting Location
-                    Text(
-                        text = "Café Punto Roma · terraza",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = PrimaryText
-                    )
-
-                    // Address / Notes
-                    Text(
-                        text = "Colima 145, Roma Norte, CDMX. Punto público propuesto por Elena y acordado por ambos.",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = SecondaryText,
-                        lineHeight = 16.sp
-                    )
-
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 4.dp),
-                        thickness = 1.dp,
-                        color = BorderColor
-                    )
-
-                    // Meeting Status Footer
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Cita",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = SecondaryText
-                        )
-
-                        Text(
-                            text = "Aceptada por ambos",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = ActionGreen
-                        )
-                    }
-                }
-            }
-
-            // GPS Range Status Card ("Ubicación en rango")
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(TrustGreen)
-                    .padding(18.dp)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = "Ubicación en rango",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color.White
-                            )
-
-                            Text(
-                                text = "Radio requerido: menor a 15 m",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = TextOnboarding
-                            )
-                        }
-
-                        Row(
-                            verticalAlignment = Alignment.Bottom,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = "8",
-                                fontSize = 32.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Color.White
-                            )
-                            Text(
-                                text = "m",
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Color.White,
-                                modifier = Modifier.padding(bottom = 2.dp)
-                            )
-                        }
-                    }
-
-                    HorizontalDivider(
-                        thickness = 1.dp,
-                        color = ActionGreen.copy(alpha = 0.5f)
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "Diego · comprador",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = TextOnboarding
-                        )
-                        Text(
-                            text = "8 m · en rango",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color.White
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "Elena · vendedora",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = TextOnboarding
-                        )
-                        Text(
-                            text = "6 m · en rango",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color.White
-                        )
-                    }
-                }
-            }
-
-            // Disclaimer Note
             Text(
                 text = "Mantengan la ubicación activa y no se separen del punto durante la entrega.",
                 fontSize = 12.sp,
-                fontWeight = FontWeight.Normal,
                 color = SecondaryText,
                 lineHeight = 16.sp
             )

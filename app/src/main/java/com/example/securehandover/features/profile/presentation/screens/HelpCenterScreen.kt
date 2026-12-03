@@ -7,56 +7,35 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.securehandover.R
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.example.securehandover.core.components.headers.ScreenHeaderIndicator
-import com.example.securehandover.core.components.navigation.AppNavigationBar
-import com.example.securehandover.core.components.navigation.BottomNavItem
 import com.example.securehandover.core.components.scaffold.AppScaffold
 import com.example.securehandover.core.ui.theme.*
+import com.example.securehandover.features.profile.presentation.viewmodel.ProfileViewModel
 
 @Composable
 fun HelpCenterScreen(
-    onBackClick: () -> Unit = {},
-    onNavigateToRoute: (String) -> Unit = {}
+    viewModel: ProfileViewModel = hiltViewModel(),
+    onBackClick: () -> Unit = {}
 ) {
-    val navItems = listOf(
-        BottomNavItem(
-            route = "explorar",
-            label = "Explorar",
-            selectedIcon = painterResource(id = R.drawable.ic_compass)
-        ),
-        BottomNavItem(
-            route = "traspasos",
-            label = "Traspasos",
-            selectedIcon = painterResource(id = R.drawable.ic_handshake)
-        ),
-        BottomNavItem(
-            route = "publicar",
-            label = "Publicar",
-            selectedIcon = painterResource(id = R.drawable.ic_plus_circle)
-        ),
-        BottomNavItem(
-            route = "perfil",
-            label = "Perfil",
-            selectedIcon = painterResource(id = R.drawable.ic_user_round)
-        )
-    )
+    val uiState by viewModel.uiState.collectAsState()
+    val faqs = uiState.faqs
+    val faqsLoading = uiState.isLoading
+
+    LaunchedEffect(Unit) {
+        viewModel.loadFaqs()
+    }
 
     AppScaffold(
         showBackButton = true,
-        onBackClick = onBackClick,
-        bottomBar = {
-            AppNavigationBar(
-                items = navItems,
-                currentRoute = "perfil",
-                onNavigate = onNavigateToRoute
-            )
-        }
+        onBackClick = onBackClick
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -66,13 +45,11 @@ fun HelpCenterScreen(
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Header Indicator
             ScreenHeaderIndicator(
                 stepTitle = "PERFIL / AYUDA",
                 showRoleBadge = false
             )
 
-            // Title & Subtitle
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = "Centro de ayuda",
@@ -91,27 +68,22 @@ fun HelpCenterScreen(
                 )
             }
 
-            // FAQ Card 1
-            FaqItemCard(
-                question = "¿Cómo publico un artículo?",
-                answer = "Añade fotos y datos en Publicar, revisa la vista previa y confirma tu anuncio."
-            )
-
-            // FAQ Card 2
-            FaqItemCard(
-                question = "¿Cómo se completa una entrega?",
-                answer = "Ambas personas validan su ubicación y completan autorización, fotos y firma de voz. Al terminar se genera el acta."
-            )
-
-            // FAQ Card 3
-            FaqItemCard(
-                question = "¿Qué hago si algo no coincide?",
-                answer = "No completes la entrega. En el traspaso puedes denunciar y adjuntar evidencia para revisar el caso."
-            )
+            when {
+                faqsLoading -> {
+                    CircularProgressIndicator(color = ActionGreen)
+                }
+                faqs.isNotEmpty() -> {
+                    faqs.forEach { faq ->
+                        FaqItemCard(
+                            question = faq.question,
+                            answer = faq.answer
+                        )
+                    }
+                }
+            }
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            // Return to Profile Button
             OutlinedButton(
                 onClick = onBackClick,
                 modifier = Modifier
