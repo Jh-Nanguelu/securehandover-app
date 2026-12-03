@@ -1,35 +1,104 @@
 package com.example.securehandover.features.protocol.presentation.screens
 
-import androidx.compose.foundation.BorderStroke
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.securehandover.R
+import androidx.core.content.ContextCompat
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.example.securehandover.core.components.bars.GlobalBottomActionBar
 import com.example.securehandover.core.components.headers.ScreenHeaderIndicator
 import com.example.securehandover.core.components.scaffold.AppScaffold
-import com.example.securehandover.core.ui.theme.*
+import com.example.securehandover.core.ui.theme.PrimaryText
+import com.example.securehandover.core.ui.theme.SecondaryText
+import com.example.securehandover.core.ui.theme.SurfaceColor
+import com.example.securehandover.features.protocol.presentation.components.*
+import com.example.securehandover.features.protocol.presentation.viewmodel.ProtocolSharedViewModel
+import com.example.securehandover.features.protocol.presentation.viewmodel.buyer.ProtocolStep3PhotoViewModel
 
 @Composable
 fun HandoverProtocolStep3Screen(
+    handoverId: String,
+    viewModel: ProtocolStep3PhotoViewModel = hiltViewModel(),
+    sharedViewModel: ProtocolSharedViewModel = hiltViewModel(),
     onBackClick: () -> Unit = {},
     onContinueClick: () -> Unit = {},
     onReportFreezeClick: () -> Unit = {}
 ) {
+    val uiState by viewModel.uiState.collectAsState()
+    val sharedState by sharedViewModel.uiState.collectAsState()
+    val context = LocalContext.current
+    val handover = uiState.handover
+
+    LaunchedEffect(handoverId) {
+        viewModel.loadHandover(handoverId)
+    }
+
+    val takePictureLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { saved ->
+        viewModel.onFullPhotoCaptured(context, handoverId, saved)
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            val uri = viewModel.prepareCaptureUri(
+                context = context,
+                handoverId = handoverId,
+                slot = uiState.activeSlot
+            )
+            takePictureLauncher.launch(uri)
+        } else {
+            viewModel.setCameraError("Activa el permiso de cámara para capturar la evidencia.")
+        }
+    }
+
+    fun requestPhotoForSlot(slot: Int) {
+        val uri = viewModel.prepareCaptureUri(
+            context = context,
+            handoverId = handoverId,
+            slot = slot
+        )
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.CAMERA
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (granted) {
+            takePictureLauncher.launch(uri)
+        } else {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    FreezeHandoverDialog(
+        visible = sharedState.showFreezeDialog,
+        isSubmitting = sharedState.isSubmitting,
+        onDismiss = { sharedViewModel.setShowFreezeDialog(false) },
+        onConfirmFreeze = { reason ->
+            sharedViewModel.freezeHandover(handoverId, reason) {
+                sharedViewModel.setShowFreezeDialog(false)
+                onReportFreezeClick()
+            }
+        }
+    )
+
     AppScaffold(
         showBackButton = true,
         onBackClick = onBackClick,
@@ -38,35 +107,27 @@ fun HandoverProtocolStep3Screen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(SurfaceColor)
+                    .navigationBarsPadding()
             ) {
                 GlobalBottomActionBar(
-                    infoText = "Paso 3 de 4: Evidencia fotográfica del producto en mano.",
-                    buttonText = "Continuar a firma de voz",
-                    onButtonClick = onContinueClick
+                    infoText = uiState.cameraError
+                        ?: uiState.errorMessage
+                        ?: "${uiState.capturedCount} de 2 fotos obligatorias",
+                    buttonText = when {
+                        uiState.isSubmitting -> "Subiendo evidencia…"
+                        !uiState.photos.containsKey(0) -> "Tomar foto 1 (Paquete)"
+                        !uiState.photos.containsKey(1) -> "Tomar foto 2 (Funcionando)"
+                        else -> "Continuar a firma de voz"
+                    },
+                    onButtonClick = {
+                        when {
+                            !uiState.photos.containsKey(0) -> requestPhotoForSlot(0)
+                            !uiState.photos.containsKey(1) -> requestPhotoForSlot(1)
+                            else -> viewModel.uploadMandatoryPhotos(handoverId, onContinueClick)
+                        }
+                    }
                 )
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onReportFreezeClick() }
-                        .padding(bottom = 12.dp, top = 2.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_flag),
-                        contentDescription = "Denunciar y congelar",
-                        tint = RiskText,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Denunciar y congelar · adjuntar evidencia",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = RiskText
-                    )
-                }
+                FreezeActionFooter(onClick = { sharedViewModel.setShowFreezeDialog(true) })
             }
         }
     ) { innerPadding ->
@@ -75,401 +136,62 @@ fun HandoverProtocolStep3Screen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Screen Header Indicator
             ScreenHeaderIndicator(
-                stepTitle = "08 / PROTOCOLO DE EJEMPLO",
-                roleText = "Comprador"
+                stepTitle = "08 / PROTOCOLO DE ENTREGA",
+                roleText = handover?.roleLabel ?: "Comprador"
             )
 
-            // Protocol 4 Steps Row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                // Step 1: GPS (Completed)
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(ActionGreen)
-                    )
-                    Text(
-                        text = "01 · GPS ✓",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = ActionGreen
-                    )
-                }
+            ProtocolProgressBar(activeStep = 3)
 
-                // Step 2: Biometría (Completed)
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(ActionGreen)
-                    )
-                    Text(
-                        text = "02 · Biometría ✓",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = ActionGreen
-                    )
-                }
-
-                // Step 3: Fotos (Active)
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(ActionGreen)
-                    )
-                    Text(
-                        text = "03 · Fotos",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = ActionGreen
-                    )
-                }
-
-                // Step 4: Voz (Inactive)
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(BorderColor)
-                    )
-                    Text(
-                        text = "04 · Voz",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = SecondaryText
-                    )
-                }
-            }
-
-            // Headline Title & Subtitle
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "Escaneo y evidencia fotográfica.",
-                    fontSize = 26.sp,
+                    text = "Comprueba. Luego documenta.",
+                    fontSize = 24.sp,
                     fontWeight = FontWeight.Bold,
                     color = PrimaryText,
-                    lineHeight = 30.sp
+                    lineHeight = 28.sp
                 )
-
+                val sellerFirstName = handover?.sellerName?.substringBefore(" ") ?: "el vendedor"
                 Text(
-                    text = "Toma fotos del producto y del paquete tal como los recibes en el punto de encuentro.",
+                    text = "Código de $sellerFirstName verificado. Toma ambas fotos con la cámara antes de continuar.",
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.Normal,
                     color = SecondaryText,
                     lineHeight = 18.sp
                 )
             }
 
-            // Product Summary Card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Resume),
-                border = BorderStroke(1.dp, BorderColor),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(SurfaceColor),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_camera),
-                                contentDescription = null,
-                                tint = PrimaryText,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+            ProtocolProductHeaderCard(
+                handover = handover,
+                formattedAmount = uiState.formattedAgreedAmount
+            )
 
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = "Sony α7 IV · cuerpo",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = PrimaryText
-                            )
+            QrScannedConfirmationBanner(
+                pinCode = viewModel.getDeterministicPin(handoverId),
+                handoverCode = handover?.handoverCode ?: handoverId.take(8).uppercase()
+            )
 
-                            Text(
-                                text = "SH-02481   /   $28,000 MXN",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = SecondaryText
-                            )
-                        }
-                    }
+            MandatoryEvidencePhotoCard(
+                title = "Paquete y contenido",
+                emptyHint = "Toca para fotografiar la caja, accesorios y estado",
+                capturedHint = "Caja, accesorios y estado al recibir",
+                photoBytes = uiState.photos[0],
+                onCaptureClick = { requestPhotoForSlot(0) }
+            )
 
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_lock_keyhole),
-                        contentDescription = null,
-                        tint = ActionGreen,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
+            MandatoryEvidencePhotoCard(
+                title = "Producto funcionando",
+                emptyHint = "Toca para fotografiar el artículo encendido o probado",
+                capturedHint = "Enciende y prueba el artículo antes de fotografiar",
+                photoBytes = uiState.photos[1],
+                onCaptureClick = { requestPhotoForSlot(1) }
+            )
 
-            // Photo Capture Slots Container
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                // Photo Slot 1: Captured
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = SurfaceColor),
-                    border = BorderStroke(1.dp, ActionGreen)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(ExitColor),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.ic_camera),
-                                    contentDescription = null,
-                                    tint = ActionGreen,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
+            DisputeWarningCallout()
 
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = "1. Estado del producto",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = PrimaryText
-                                )
-                                Text(
-                                    text = "Capturada exitosamente",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = ActionGreen
-                                )
-                            }
-                        }
-
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_badge_check),
-                            contentDescription = "Lista",
-                            tint = ActionGreen,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                }
-
-                // Photo Slot 2: Captured
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = SurfaceColor),
-                    border = BorderStroke(1.dp, ActionGreen)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(ExitColor),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.ic_id_card),
-                                    contentDescription = null,
-                                    tint = ActionGreen,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = "2. Número de serie",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = PrimaryText
-                                )
-                                Text(
-                                    text = "Capturada exitosamente",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = ActionGreen
-                                )
-                            }
-                        }
-
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_badge_check),
-                            contentDescription = "Lista",
-                            tint = ActionGreen,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                }
-
-                // Photo Slot 3: Pending
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { },
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = Resume),
-                    border = BorderStroke(1.dp, BorderColor)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(SurfaceColor),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.ic_camera),
-                                    contentDescription = null,
-                                    tint = SecondaryText,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = "3. Empaque y accesorios",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = PrimaryText
-                                )
-                                Text(
-                                    text = "Toca para tomar foto opcional",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Normal,
-                                    color = SecondaryText
-                                )
-                            }
-                        }
-
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_plus_circle),
-                            contentDescription = "Agregar foto",
-                            tint = PrimaryText,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                }
-            }
-
-            // Info Warning Card
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(ExitColor)
-                    .padding(18.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_shield_check),
-                        contentDescription = null,
-                        tint = ActionGreen,
-                        modifier = Modifier
-                            .size(24.dp)
-                            .padding(top = 2.dp)
-                    )
-
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = "Evidencia inmutable",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = ActionGreen
-                        )
-
-                        Text(
-                            text = "Registren cualquier detalle estético previo antes de firmar. Las fotos se cifran y adjuntan al acta digital.",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = ActionGreen,
-                            lineHeight = 16.sp
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 }

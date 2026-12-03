@@ -1,6 +1,8 @@
 package com.example.securehandover.features.home.presentation.components
 
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -12,10 +14,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.example.securehandover.R
 import com.example.securehandover.core.ui.theme.*
 
@@ -27,6 +31,7 @@ data class ProductItem(
     val locationDistance: String,
     val isVerified: Boolean = true,
     val isFavorite: Boolean = false,
+    val imageUrl: String? = null,
     val placeholderColor: Color = Color(0xFFE2E7E4)
 )
 
@@ -38,7 +43,6 @@ fun ProductCard(
     modifier: Modifier = Modifier
 ) {
     var isFav by remember(product.isFavorite) { mutableStateOf(product.isFavorite) }
-
     Card(
         modifier = modifier
             .fillMaxWidth()
@@ -57,12 +61,21 @@ fun ProductCard(
                     .background(product.placeholderColor),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_camera),
-                    contentDescription = null,
-                    tint = SecondaryText.copy(alpha = 0.3f),
-                    modifier = Modifier.size(42.dp)
-                )
+                if (!product.imageUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = product.imageUrl,
+                        contentDescription = product.title,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_camera),
+                        contentDescription = null,
+                        tint = SecondaryText.copy(alpha = 0.3f),
+                        modifier = Modifier.size(42.dp)
+                    )
+                }
 
                 Box(
                     modifier = Modifier
@@ -82,7 +95,7 @@ fun ProductCard(
                             id = if (isFav) R.drawable.ic_heart_filled else R.drawable.ic_heart
                         ),
                         contentDescription = "Favorito",
-                        tint = PrimaryText,
+                        tint = if (isFav) ActionGreen else PrimaryText,
                         modifier = Modifier.size(15.dp)
                     )
                 }

@@ -1,12 +1,16 @@
 package com.example.securehandover.features.listing.presentation.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -16,80 +20,70 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.example.securehandover.R
+import com.example.securehandover.core.components.alerts.ErrorAlert
 import com.example.securehandover.core.components.buttons.AppButton
 import com.example.securehandover.core.components.headers.ScreenHeaderIndicator
-import com.example.securehandover.core.components.navigation.AppNavigationBar
-import com.example.securehandover.core.components.navigation.BottomNavItem
+import com.example.securehandover.core.components.inputs.AppTextField
+import com.example.securehandover.core.components.inputs.LocationZoneField
 import com.example.securehandover.core.components.scaffold.AppScaffold
 import com.example.securehandover.core.ui.theme.*
+import com.example.securehandover.features.listing.presentation.components.ListingDropdownField
+import com.example.securehandover.features.listing.presentation.components.PhotoThumbnailItem
+import com.example.securehandover.features.listing.presentation.viewmodel.ListingViewModel
+
+private val LISTING_CATEGORIES = listOf(
+    "Fotografía", "Tecnología", "Colección", "Moda", "Hogar", "Deportes", "Otros"
+)
+
+private val LISTING_CONDITIONS = listOf(
+    "Excelente estado", "Como nuevo", "Muy buen estado", "Buen estado", "Con detalles de uso"
+)
 
 @Composable
 fun CreateListingScreen(
+    viewModel: ListingViewModel = hiltViewModel(),
     onBackClick: () -> Unit = {},
     onPreviewClick: () -> Unit = {},
-    onSaveDraftClick: () -> Unit = {},
-    onNavigateToRoute: (String) -> Unit = {}
+    onSaveDraftClick: () -> Unit = {}
 ) {
-    var titleInput by remember { mutableStateOf("") }
-    var categoryInput by remember { mutableStateOf("") }
-    var conditionInput by remember { mutableStateOf("") }
-    var descriptionInput by remember { mutableStateOf("") }
-    var priceInput by remember { mutableStateOf("") }
-    var locationInput by remember { mutableStateOf("Roma Norte, CDMX") }
+    val uiState by viewModel.uiState.collectAsState()
+    val form = uiState.formState
 
-    val navItems = listOf(
-        BottomNavItem(
-            route = "explorar",
-            label = "Explorar",
-            selectedIcon = painterResource(id = R.drawable.ic_compass)
-        ),
-        BottomNavItem(
-            route = "traspasos",
-            label = "Traspasos",
-            selectedIcon = painterResource(id = R.drawable.ic_handshake)
-        ),
-        BottomNavItem(
-            route = "publicar",
-            label = "Publicar",
-            selectedIcon = painterResource(id = R.drawable.ic_plus_circle)
-        ),
-        BottomNavItem(
-            route = "perfil",
-            label = "Perfil",
-            selectedIcon = painterResource(id = R.drawable.ic_user_round)
-        )
-    )
+    var isCategoryDropdownExpanded by remember { mutableStateOf(false) }
+    var isConditionDropdownExpanded by remember { mutableStateOf(false) }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 8)
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            viewModel.addPhotoUris(uris)
+        }
+    }
 
     AppScaffold(
         showBackButton = true,
-        onBackClick = onBackClick,
-        bottomBar = {
-            AppNavigationBar(
-                items = navItems,
-                currentRoute = "publicar",
-                onNavigate = onNavigateToRoute
-            )
-        }
+        onBackClick = onBackClick
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            // Header Indicator
             ScreenHeaderIndicator(
-                stepTitle = "12 / Publicar",
-                showRoleBadge = false
+                stepTitle = "12 / PUBLICAR",
+                roleText = "Vendedor"
             )
 
-            // Title & Subtitle
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = "Dale una segunda historia.",
@@ -108,7 +102,15 @@ fun CreateListingScreen(
                 )
             }
 
-            // Photo Upload Card
+            if (uiState.errorMessage != null) {
+                ErrorAlert(
+                    title = "Revisa la publicación",
+                    message = uiState.errorMessage.orEmpty(),
+                    iconPainter = painterResource(id = R.drawable.ic_flag)
+                )
+            }
+
+            // Tarjeta de fotos
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
@@ -144,82 +146,120 @@ fun CreateListingScreen(
                         lineHeight = 16.sp
                     )
 
+                    if (form.selectedPhotoUris.isNotEmpty()) {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            items(
+                                items = form.selectedPhotoUris,
+                                key = { it.toString() }
+                            ) { uri ->
+                                PhotoThumbnailItem(
+                                    uri = uri,
+                                    onRemove = { viewModel.removePhotoUri(uri) }
+                                )
+                            }
+                        }
+                    }
+
                     OutlinedButton(
-                        onClick = { },
+                        onClick = {
+                            photoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(44.dp),
                         shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(1.dp, BorderColor),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = SurfaceColor,
-                            contentColor = PrimaryText
-                        )
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryText)
                     ) {
-                        Text(
-                            text = "Seleccionar fotos",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_plus_circle),
+                                contentDescription = null,
+                                tint = ActionGreen,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = if (form.selectedPhotoUris.isEmpty()) {
+                                    "Seleccionar fotos"
+                                } else {
+                                    "Agregar más fotos (${form.selectedPhotoUris.size}/8)"
+                                },
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
             }
 
-            // Form Field 1: Título del anuncio
-            ListingFormField(
+            // 1. Título del anuncio
+            AppTextField(
+                value = form.title,
+                onValueChange = viewModel::updateTitle,
                 label = "Título del anuncio",
-                value = titleInput,
-                onValueChange = { titleInput = it },
-                placeholder = "Ej. Sony α7 IV - solo cuerpo",
+                placeholder = "Ej. Sony α7 IV · solo cuerpo",
                 supportingText = "Incluye marca, modelo y qué vendes."
             )
 
-            // Form Field 2: Categoría
-            ListingFormField(
+            // 2. Categoría
+            ListingDropdownField(
                 label = "Categoría",
-                value = categoryInput,
-                onValueChange = { categoryInput = it },
+                selectedValue = form.category,
                 placeholder = "Selecciona una categoría",
-                supportingText = "Fotografía, tecnología o colección."
+                helperText = "Fotografía, tecnología o colección.",
+                options = LISTING_CATEGORIES,
+                expanded = isCategoryDropdownExpanded,
+                onExpandedChange = { isCategoryDropdownExpanded = it },
+                onOptionSelected = viewModel::updateCategory
             )
 
-            // Form Field 3: Estado del artículo
-            ListingFormField(
+            // 3. Estado del artículo
+            ListingDropdownField(
                 label = "Estado del artículo",
-                value = conditionInput,
-                onValueChange = { conditionInput = it },
+                selectedValue = form.condition,
                 placeholder = "Selecciona su estado",
-                supportingText = "Describe con honestidad las señales de uso."
+                helperText = "Describe con veracidad las señales de uso.",
+                options = LISTING_CONDITIONS,
+                expanded = isConditionDropdownExpanded,
+                onExpandedChange = { isConditionDropdownExpanded = it },
+                onOptionSelected = viewModel::updateCondition
             )
 
-            // Form Field 4: Descripción
-            ListingFormField(
+            // 4. Descripción
+            AppTextField(
+                value = form.description,
+                onValueChange = viewModel::updateDescription,
                 label = "Descripción",
-                value = descriptionInput,
-                onValueChange = { descriptionInput = it },
-                placeholder = "Cuéntanos sobre tu artículo",
-                supportingText = "Incluye funcionamiento, accesorios y detalles."
+                placeholder = "Cuéntanos sobre tu artículo (mínimo 10 caracteres)",
+                supportingText = "Incluye funcionamiento, accesorios y detalles.",
+                singleLine = false
             )
 
-            // Form Field 5: Precio · MXN
-            ListingFormField(
+            // 5. Precio · MXN
+            AppTextField(
+                value = form.price,
+                onValueChange = viewModel::updatePrice,
                 label = "Precio · MXN",
-                value = priceInput,
-                onValueChange = { priceInput = it },
-                placeholder = "Ej. 28,500",
-                supportingText = "El comprador podrá enviarte una oferta."
+                placeholder = "Ej. 28,900",
+                supportingText = "El comprador podrá enviarte una oferta.",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
             )
 
-            // Form Field 6: Ubicación aproximada
-            ListingFormField(
-                label = "Ubicación aproximada",
-                value = locationInput,
-                onValueChange = { locationInput = it },
-                placeholder = "Roma Norte, CDMX",
-                supportingText = "No publiques tu domicilio exacto."
+            // 6. Ubicación aproximada dinámica con Google Maps Geocoder + GPS
+            LocationZoneField(
+                value = form.locationZone,
+                onValueChange = viewModel::updateLocationZone
             )
 
-            // Security Banner Card
+            // Banner de seguridad
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -245,29 +285,33 @@ fun CreateListingScreen(
                 }
             }
 
-            // Action Buttons
+            // Botones de acción
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 AppButton(
                     text = "Vista previa del anuncio",
-                    onClick = onPreviewClick,
+                    onClick = {
+                        val validationError = viewModel.validateForm()
+                        if (validationError != null) {
+                            viewModel.publishListing { }
+                        } else {
+                            onPreviewClick()
+                        }
+                    },
+                    isLoading = uiState.isLoading,
                     iconPainter = painterResource(id = R.drawable.ic_arrow_rigth),
                     containerColor = ActionGreen,
                     contentColor = SurfaceColor,
-                    cornerRadius = 14.dp,
-                    height = 50.dp
+                    cornerRadius = 14.dp
                 )
 
                 OutlinedButton(
-                    onClick = onSaveDraftClick,
+                    onClick = { viewModel.saveDraft(onSaveDraftClick) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp),
                     shape = RoundedCornerShape(14.dp),
                     border = BorderStroke(1.dp, BorderColor),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = SurfaceColor,
-                        contentColor = PrimaryText
-                    )
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryText)
                 ) {
                     Text(
                         text = "Guardar borrador",
@@ -288,66 +332,5 @@ fun CreateListingScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
         }
-    }
-}
-
-@Composable
-private fun ListingFormField(
-    label: String,
-    value: String,
-    onValueChange: (String) -> Unit,
-    placeholder: String,
-    supportingText: String,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Text(
-            text = label,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = PrimaryText
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(SurfaceColor)
-                .border(BorderStroke(1.dp, BorderColor), RoundedCornerShape(12.dp))
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            contentAlignment = Alignment.CenterStart
-        ) {
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                textStyle = LocalTextStyle.current.copy(
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = PrimaryText
-                ),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                decorationBox = { innerTextField ->
-                    if (value.isEmpty()) {
-                        Text(
-                            text = placeholder,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = SecondaryText
-                        )
-                    }
-                    innerTextField()
-                }
-            )
-        }
-        Text(
-            text = supportingText,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Normal,
-            color = SecondaryText
-        )
     }
 }

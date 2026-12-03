@@ -1,36 +1,188 @@
 package com.example.securehandover.features.protocol.presentation.screens
 
-import androidx.compose.foundation.BorderStroke
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.securehandover.R
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.example.securehandover.core.components.bars.GlobalBottomActionBar
 import com.example.securehandover.core.components.headers.ScreenHeaderIndicator
 import com.example.securehandover.core.components.scaffold.AppScaffold
-import com.example.securehandover.core.ui.theme.*
-import com.example.securehandover.features.identity.presentation.components.SelfiePreviewCard
+import com.example.securehandover.core.ui.theme.PrimaryText
+import com.example.securehandover.core.ui.theme.SecondaryText
+import com.example.securehandover.core.ui.theme.SurfaceColor
+import com.example.securehandover.features.protocol.presentation.components.*
+import com.example.securehandover.features.protocol.presentation.viewmodel.ProtocolSharedViewModel
+import com.example.securehandover.features.protocol.presentation.viewmodel.review.ProtocolStep2QrViewModel
+import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.seconds
 
 @Composable
 fun HandoverProtocolStep2Screen(
+    handoverId: String,
+    viewModel: ProtocolStep2QrViewModel = hiltViewModel(),
+    sharedViewModel: ProtocolSharedViewModel = hiltViewModel(),
     onBackClick: () -> Unit = {},
     onContinueClick: () -> Unit = {},
+    onHandoverCompleted: () -> Unit = {},
     onReportFreezeClick: () -> Unit = {}
 ) {
+    val uiState by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
+    val handover = uiState.handover
+    val sharedState by sharedViewModel.uiState.collectAsState()
+
+    val isHandoverCompleted = handover?.status == "completed" || (handover?.currentStep ?: 0) >= 5
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            viewModel.setShowQrScanner(true)
+        } else {
+            viewModel.setBiometricMessage("Activa el permiso de cámara o ingresa el PIN de 6 dígitos.")
+        }
+    }
+
+    LaunchedEffect(handoverId) {
+        viewModel.loadHandover(handoverId)
+    }
+
+    LaunchedEffect(isHandoverCompleted) {
+        if (isHandoverCompleted && uiState.isSeller) {
+            onHandoverCompleted()
+        }
+    }
+
+    LaunchedEffect(handoverId, uiState.isSeller, uiState.sellerCodeUnlocked, isHandoverCompleted) {
+        if (uiState.isSeller && uiState.sellerCodeUnlocked && !isHandoverCompleted) {
+            while (true) {
+                delay(4.seconds)
+                viewModel.loadHandover(handoverId)
+            }
+        }
+    }
+
+    tailrec fun android.content.Context.findFragmentActivity(): FragmentActivity? = when (this) {
+        is FragmentActivity -> this
+        is android.content.ContextWrapper -> baseContext.findFragmentActivity()
+        else -> null
+    }
+
+    fun launchBiometricPrompt() {
+        viewModel.setBiometricMessage(null)
+        val activity = context.findFragmentActivity()
+        if (activity == null) {
+            viewModel.setBiometricMessage("No se pudo obtener la actividad biométrica.")
+            return
+        }
+
+        val isApi30Plus = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+        val authenticators = if (isApi30Plus) {
+            BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                    BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                    BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        } else {
+            BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                    BiometricManager.Authenticators.BIOMETRIC_WEAK
+        }
+
+        when (BiometricManager.from(activity).canAuthenticate(authenticators)) {
+            BiometricManager.BIOMETRIC_SUCCESS -> Unit
+            BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> {
+                viewModel.setBiometricMessage("Registra una huella o PIN de bloqueo en los ajustes del teléfono.")
+                return
+            }
+            else -> {
+                viewModel.setBiometricMessage("La autenticación biométrica no está disponible en este dispositivo.")
+                return
+            }
+        }
+
+        runCatching {
+            val prompt = BiometricPrompt(
+                activity,
+                ContextCompat.getMainExecutor(activity),
+                object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                        super.onAuthenticationSucceeded(result)
+                        viewModel.onSellerBiometricSuccess(handoverId)
+                    }
+
+                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                        super.onAuthenticationError(errorCode, errString)
+                        if (errorCode != BiometricPrompt.ERROR_USER_CANCELED &&
+                            errorCode != BiometricPrompt.ERROR_NEGATIVE_BUTTON
+                        ) {
+                            viewModel.setBiometricMessage(errString.toString())
+                        }
+                    }
+
+                    override fun onAuthenticationFailed() {
+                        super.onAuthenticationFailed()
+                        viewModel.setBiometricMessage("Huella no reconocida. Intenta nuevamente.")
+                    }
+                }
+            )
+
+            val promptInfoBuilder = BiometricPrompt.PromptInfo.Builder()
+                .setTitle("Autorización del vendedor")
+                .setSubtitle("Confirma tu identidad para liberar el código QR de entrega")
+                .setAllowedAuthenticators(authenticators)
+
+            if (!isApi30Plus) {
+                promptInfoBuilder.setNegativeButtonText("Cancelar")
+            }
+
+            prompt.authenticate(promptInfoBuilder.build())
+        }.onFailure { e ->
+            viewModel.setBiometricMessage(e.message ?: "Error al abrir el lector biométrico.")
+        }
+    }
+
+    if (uiState.showQrScanner) {
+        QrScannerDialog(
+            onDismiss = { viewModel.setShowQrScanner(false) },
+            onQrScanned = { scannedValue ->
+                viewModel.setShowQrScanner(false)
+                viewModel.verifyQrCode(handoverId, scannedValue, onContinueClick)
+            }
+        )
+    }
+
+    FreezeHandoverDialog(
+        visible = sharedState.showFreezeDialog,
+        isSubmitting = sharedState.isSubmitting,
+        onDismiss = { sharedViewModel.setShowFreezeDialog(false) },
+        onConfirmFreeze = { reason ->
+            sharedViewModel.freezeHandover(handoverId, reason) {
+                sharedViewModel.setShowFreezeDialog(false)
+                onReportFreezeClick()
+            }
+        }
+    )
+
+    val currentStep = handover?.currentStep ?: 2
+
     AppScaffold(
         showBackButton = true,
         onBackClick = onBackClick,
@@ -39,35 +191,65 @@ fun HandoverProtocolStep2Screen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(SurfaceColor)
+                    .navigationBarsPadding()
             ) {
-                GlobalBottomActionBar(
-                    infoText = "Paso 2 de 4: Biometría del vendedor para autorizar la liberación.",
-                    buttonText = "Continuar a evidencia fotográfica",
-                    onButtonClick = onContinueClick
-                )
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onReportFreezeClick() }
-                        .padding(bottom = 12.dp, top = 2.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_flag),
-                        contentDescription = "Denunciar y congelar",
-                        tint = RiskText,
-                        modifier = Modifier.size(14.dp)
+                if (uiState.isSeller) {
+                    GlobalBottomActionBar(
+                        infoText = uiState.biometricMessage
+                            ?: uiState.errorMessage
+                            ?: when {
+                                isHandoverCompleted -> "Traspaso completado. Ya puedes consultar el acta digital."
+                                currentStep == 3 -> "QR verificado por el comprador. Esperando que tome las 2 fotos de evidencia…"
+                                currentStep == 4 -> "Fotos registradas. Esperando la firma de voz del comprador…"
+                                uiState.sellerCodeUnlocked -> "Muestra este QR al comprador para que él continúe con las fotos y firma de voz."
+                                else -> "Valida tu huella digital para liberar el código QR de entrega."
+                            },
+                        buttonText = when {
+                            uiState.isSubmitting -> "Validando…"
+                            isHandoverCompleted -> "Ver acta digital"
+                            uiState.sellerCodeUnlocked -> "Actualizar estado"
+                            else -> "Autorizar con huella"
+                        },
+                        onButtonClick = {
+                            when {
+                                isHandoverCompleted -> onHandoverCompleted()
+                                uiState.sellerCodeUnlocked -> viewModel.loadHandover(handoverId)
+                                else -> launchBiometricPrompt()
+                            }
+                        }
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Denunciar y congelar · adjuntar evidencia",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = RiskText
+                } else {
+                    GlobalBottomActionBar(
+                        infoText = uiState.biometricMessage
+                            ?: uiState.errorMessage
+                            ?: if (uiState.buyerQrVerified) {
+                                "Código QR verificado. Ya puedes tomar las fotos de evidencia."
+                            } else {
+                                "Pide al vendedor su código QR y escanéalo para continuar."
+                            },
+                        buttonText = when {
+                            uiState.isSubmitting -> "Verificando…"
+                            uiState.buyerQrVerified -> "Continuar a evidencia"
+                            else -> "Escanear QR del vendedor"
+                        },
+                        onButtonClick = {
+                            if (uiState.buyerQrVerified) {
+                                onContinueClick()
+                            } else {
+                                val granted = ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.CAMERA
+                                ) == PackageManager.PERMISSION_GRANTED
+                                if (granted) {
+                                    viewModel.setShowQrScanner(true)
+                                } else {
+                                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                }
+                            }
+                        }
                     )
                 }
+                FreezeActionFooter(onClick = { sharedViewModel.setShowFreezeDialog(true) })
             }
         }
     ) { innerPadding ->
@@ -75,261 +257,65 @@ fun HandoverProtocolStep2Screen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Screen Header Indicator
             ScreenHeaderIndicator(
-                stepTitle = "07 / PROTOCOLO DE EJEMPLO",
-                roleText = "Comprador"
+                stepTitle = "07 / PROTOCOLO DE ENTREGA",
+                roleText = handover?.roleLabel ?: if (uiState.isSeller) "Vendedor" else "Comprador"
             )
 
-            // Protocol 4 Steps Row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                // Step 1: GPS (Completed)
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(ActionGreen)
-                    )
-                    Text(
-                        text = "01 · GPS ✓",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = ActionGreen
-                    )
-                }
+            ProtocolProgressBar(activeStep = currentStep.coerceIn(2, 4))
 
-                // Step 2: Biometría (Active)
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(ActionGreen)
-                    )
-                    Text(
-                        text = "02 · Biometría",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = ActionGreen
-                    )
-                }
-
-                // Step 3: Fotos (Inactive)
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(BorderColor)
-                    )
-                    Text(
-                        text = "03 · Fotos",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = SecondaryText
-                    )
-                }
-
-                // Step 4: Voz (Inactive)
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(BorderColor)
-                    )
-                    Text(
-                        text = "04 · Voz",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = SecondaryText
-                    )
-                }
-            }
-
-            // Headline Title & Subtitle
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "Autorización del vendedor.",
-                    fontSize = 26.sp,
+                    text = if (uiState.isSeller) {
+                        "Solo tú puedes autorizar la entrega."
+                    } else {
+                        "Verifica el código del vendedor."
+                    },
+                    fontSize = 24.sp,
                     fontWeight = FontWeight.Bold,
                     color = PrimaryText,
-                    lineHeight = 30.sp
+                    lineHeight = 28.sp
                 )
-
                 Text(
-                    text = "El vendedor debe confirmar la entrega escaneando su rostro para autorizar el traspaso.",
+                    text = if (uiState.isSeller) {
+                        "Tu huella libera el código QR. El comprador debe escanearlo para tomar las fotos de recepción."
+                    } else {
+                        "Cuando el vendedor autorice con su huella, escanea su código QR o ingresa el PIN de 6 dígitos."
+                    },
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.Normal,
                     color = SecondaryText,
                     lineHeight = 18.sp
                 )
             }
 
-            // Product Summary Card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Resume),
-                border = BorderStroke(1.dp, BorderColor),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(SurfaceColor),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_camera),
-                                contentDescription = null,
-                                tint = PrimaryText,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = "Sony α7 IV · cuerpo",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = PrimaryText
-                            )
-
-                            Text(
-                                text = "SH-02481   /   $28,000 MXN",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = SecondaryText
-                            )
-                        }
-                    }
-
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_lock_keyhole),
-                        contentDescription = null,
-                        tint = ActionGreen,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-
-            // Location Verified Badge
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(ExitColor)
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_shield_check),
-                        contentDescription = null,
-                        tint = ActionGreen,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Text(
-                        text = "Ubicación confirmada · 8 m de distancia",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = ActionGreen
-                    )
-                }
-            }
-
-            // Biometric Face Preview Container
-            SelfiePreviewCard()
-
-            // Info Security Card
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(ExitColor)
-                    .padding(18.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_shield_check),
-                        contentDescription = null,
-                        tint = ActionGreen,
-                        modifier = Modifier
-                            .size(24.dp)
-                            .padding(top = 2.dp)
-                    )
-
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = "Autorización biométrica única",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = ActionGreen
-                        )
-
-                        Text(
-                            text = "Solo la vendedora registrada (Elena R.) puede validar la entrega. Su rostro se cotejará con su INE guardado.",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = ActionGreen,
-                            lineHeight = 16.sp
-                        )
-                    }
-                }
-            }
-
-            // Disclaimer Note
-            Text(
-                text = "Mantengan la ubicación activa durante todo el protocolo de entrega.",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Normal,
-                color = SecondaryText,
-                lineHeight = 16.sp
+            ProtocolProductHeaderCard(
+                handover = handover,
+                formattedAmount = uiState.formattedAgreedAmount
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            if (uiState.isSeller) {
+                SellerBiometricStatusSection(
+                    isUnlocked = uiState.sellerCodeUnlocked,
+                    formattedPin = viewModel.getDeterministicPin(handoverId),
+                    qrPayload = viewModel.getQrPayload(handoverId)
+                )
+            } else {
+                BuyerPinVerificationCard(
+                    pinValue = uiState.manualPinInput,
+                    isSubmitting = uiState.isSubmitting,
+                    onPinChange = viewModel::onManualPinChanged,
+                    onValidatePin = {
+                        viewModel.submitManualPin(handoverId, onContinueClick)
+                    }
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.example.securehandover.features.protocol.presentation.screens
 
+import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,35 +15,124 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.example.securehandover.R
 import com.example.securehandover.core.components.bars.GlobalBottomActionBar
 import com.example.securehandover.core.components.headers.ScreenHeaderIndicator
 import com.example.securehandover.core.components.scaffold.AppScaffold
 import com.example.securehandover.core.ui.theme.*
+import com.example.securehandover.features.protocol.presentation.components.SummaryInfoRow
+import com.example.securehandover.features.protocol.presentation.viewmodel.ProtocolSharedViewModel
+import java.util.Locale
 
 @Composable
 fun HandoverCertificateScreen(
+    handoverId: String = "",
+    viewModel: ProtocolSharedViewModel = hiltViewModel(),
     onBackClick: () -> Unit = {},
     onReturnHomeClick: () -> Unit = {}
 ) {
-    var rating by remember { mutableStateOf(5) }
+    val context = LocalContext.current
+    val uiState by viewModel.uiState.collectAsState()
+    val certificate = uiState.certificate
+
+    var rating by remember { mutableIntStateOf(5) }
     var ratingComment by remember { mutableStateOf("") }
+    var pdfStatusMessage by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(handoverId) {
+        viewModel.loadCertificateData(handoverId)
+    }
+
+    val existingMyReview = certificate?.myReview
+    val counterpartReview = certificate?.counterpartReview
+    val counterpartName = certificate?.counterpartName ?: "la contraparte"
+    val sellerName = certificate?.sellerName ?: "el vendedor"
+    val buyerName = certificate?.buyerName ?: "el comprador"
+    val certificateCode = certificate?.certificateCode?.ifBlank { null } ?: "HD-CERT-MX"
+    val certificateHash = certificate?.certificateHash.orEmpty()
+    val formattedAmount = remember(certificate?.agreedAmount) {
+        val amount = certificate?.agreedAmount ?: 0.0
+        if (amount > 0.0) {
+            "$${String.format(Locale.US, "%,.2f", amount)} MXN"
+        } else {
+            uiState.formattedAgreedAmount
+        }
+    }
 
     AppScaffold(
-        showBackButton = false,
+        showBackButton = true,
         onBackClick = onBackClick,
         bottomBar = {
-            GlobalBottomActionBar(
-                infoText = "Gracias por formar parte de un trato seguro.",
-                buttonText = "Volver al inicio",
-                onButtonClick = onReturnHomeClick
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(SurfaceColor)
+                    .navigationBarsPadding()
+            ) {
+                GlobalBottomActionBar(
+                    infoText = uiState.errorMessage
+                        ?: pdfStatusMessage
+                        ?: uiState.infoMessage
+                        ?: "Entrega certificada. Puedes descargar tu acta en PDF.",
+                    buttonText = when {
+                        uiState.isSubmitting -> "Procesando…"
+                        existingMyReview != null -> "Volver al inicio"
+                        else -> "Enviar calificación y salir"
+                    },
+                    onButtonClick = {
+                        if (existingMyReview != null) {
+                            onReturnHomeClick()
+                        } else {
+                            viewModel.submitReview(
+                                handoverId = handoverId,
+                                rating = rating,
+                                comment = ratingComment.trim().ifBlank { null },
+                                onCompleted = onReturnHomeClick
+                            )
+                        }
+                    }
+                )
+
+                OutlinedButton(
+                    onClick = {
+                        viewModel.exportCertificatePdf { savedPdf ->
+                            pdfStatusMessage = "Acta guardada en Descargas como ${savedPdf.fileName}"
+                            runCatching {
+                                val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                                    setDataAndType(savedPdf.uri, "application/pdf")
+                                    addFlags(
+                                        Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                                Intent.FLAG_ACTIVITY_NEW_TASK
+                                    )
+                                }
+                                context.startActivity(viewIntent)
+                            }
+                        }
+                    },
+                    enabled = certificate != null && !uiState.isSubmitting,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 12.dp)
+                        .height(46.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, BorderColor)
+                ) {
+                    Text(
+                        text = if (uiState.isSubmitting) "Generando PDF…" else "Descargar acta PDF",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = PrimaryText
+                    )
+                }
+            }
         }
     ) { innerPadding ->
         Column(
@@ -51,15 +141,13 @@ fun HandoverCertificateScreen(
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+            verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            // Screen Header Indicator
             ScreenHeaderIndicator(
                 stepTitle = "10 / ACTA DIGITAL Y CALIFICACIÓN",
-                roleText = "Comprador"
+                roleText = certificate?.viewerRole ?: "Participante"
             )
 
-            // Success Certificate Banner Card
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -77,7 +165,7 @@ fun HandoverCertificateScreen(
                         painter = painterResource(id = R.drawable.ic_shield_check),
                         contentDescription = "Éxito",
                         tint = ActionGreen,
-                        modifier = Modifier.size(48.dp)
+                        modifier = Modifier.size(44.dp)
                     )
 
                     Text(
@@ -89,14 +177,11 @@ fun HandoverCertificateScreen(
                     )
 
                     Text(
-                        text = "El pago de $28,000 MXN ha sido liberado a Elena R.",
+                        text = "El pago de $formattedAmount ha sido liberado a $sellerName.",
                         fontSize = 13.sp,
-                        fontWeight = FontWeight.Normal,
                         color = SecondaryText,
                         textAlign = TextAlign.Center
                     )
-
-                    Spacer(modifier = Modifier.height(2.dp))
 
                     Box(
                         modifier = Modifier
@@ -106,7 +191,7 @@ fun HandoverCertificateScreen(
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
                         Text(
-                            text = "Acta Digital #HD-92841-MX",
+                            text = "Acta Digital #$certificateCode",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = ActionGreen
@@ -115,7 +200,6 @@ fun HandoverCertificateScreen(
                 }
             }
 
-            // Protocol Summary Breakdown Card
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
@@ -127,20 +211,40 @@ fun HandoverCertificateScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "Evidencia registrada en el acta",
+                        text = "Detalles y evidencia del acta",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = PrimaryText
                     )
 
+                    SummaryInfoRow("Producto", certificate?.listingTitle ?: "Artículo")
+                    SummaryInfoRow("Vendedor", sellerName)
+                    SummaryInfoRow("Comprador", buyerName)
+                    SummaryInfoRow(
+                        "Encuentro",
+                        certificate?.meetingPlaceName?.ifBlank { null } ?: "Punto seguro"
+                    )
+
+                    val lat = certificate?.meetingLat
+                    val lng = certificate?.meetingLng
+                    if (lat != null && lng != null) {
+                        SummaryInfoRow(
+                            "Coordenadas GPS",
+                            String.format(Locale.US, "%.5f, %.5f", lat, lng)
+                        )
+                    }
+
+                    HorizontalDivider(color = BorderColor)
+
+                    val evidenceCount = certificate?.evidencePhotos?.size ?: 0
                     listOf(
                         "Identidad de partes verificadas",
-                        "Ubicación GPS en rango (8 m)",
-                        "Biometría del vendedor confirmada",
-                        "Evidencia fotográfica (3 fotos)",
+                        "Ubicación GPS en punto acordado",
+                        "Inspección y autorización confirmadas",
+                        "Evidencia fotográfica ($evidenceCount fotos adjuntas)",
                         "Firma de voz del comprador registrada"
                     ).forEach { proofItem ->
                         Row(
@@ -151,7 +255,6 @@ fun HandoverCertificateScreen(
                             Text(
                                 text = proofItem,
                                 fontSize = 12.sp,
-                                fontWeight = FontWeight.Normal,
                                 color = SecondaryText
                             )
                             Icon(
@@ -162,10 +265,25 @@ fun HandoverCertificateScreen(
                             )
                         }
                     }
+
+                    if (certificateHash.isNotBlank()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Resume)
+                                .padding(10.dp)
+                        ) {
+                            Text(
+                                text = "HUELLA SHA-256:\n${certificateHash.take(36)}…",
+                                fontSize = 10.sp,
+                                color = SecondaryText
+                            )
+                        }
+                    }
                 }
             }
 
-            // Mutual Rating Card
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
@@ -180,66 +298,134 @@ fun HandoverCertificateScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
-                        text = "¿Cómo fue tu experiencia con Elena R.?",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = PrimaryText,
-                        textAlign = TextAlign.Center
-                    )
+                    if (existingMyReview != null) {
+                        Text(
+                            text = "Tu calificación a $counterpartName",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = PrimaryText
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            (1..5).forEach { starIndex ->
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_star),
+                                    contentDescription = null,
+                                    tint = if (starIndex <= existingMyReview.rating) ActionGreen else BorderColor,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        }
+                        if (!existingMyReview.comment.isNullOrBlank()) {
+                            Text(
+                                text = "«${existingMyReview.comment}»",
+                                fontSize = 12.sp,
+                                color = SecondaryText,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = "Califica tu experiencia con $counterpartName",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = PrimaryText,
+                            textAlign = TextAlign.Center
+                        )
 
-                    // 5 Rating Stars
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        (1..5).forEach { starIndex ->
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_star),
-                                contentDescription = "Estrella $starIndex",
-                                tint = if (starIndex <= rating) ActionGreen else BorderColor,
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .clickable { rating = starIndex }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            (1..5).forEach { starIndex ->
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_star),
+                                    contentDescription = "Estrella $starIndex",
+                                    tint = if (starIndex <= rating) ActionGreen else BorderColor,
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clickable { rating = starIndex }
+                                )
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Resume)
+                                .border(BorderStroke(1.dp, BorderColor), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            BasicTextField(
+                                value = ratingComment,
+                                onValueChange = { ratingComment = it },
+                                textStyle = LocalTextStyle.current.copy(
+                                    fontSize = 12.sp,
+                                    color = PrimaryText
+                                ),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                                decorationBox = { innerTextField ->
+                                    if (ratingComment.isEmpty()) {
+                                        Text(
+                                            text = "Escribe un comentario opcional sobre $counterpartName...",
+                                            fontSize = 12.sp,
+                                            color = SecondaryText
+                                        )
+                                    }
+                                    innerTextField()
+                                }
                             )
                         }
                     }
+                }
+            }
 
-                    Spacer(modifier = Modifier.height(2.dp))
-
-                    // Optional comment input
-                    Box(
+            if (counterpartReview != null) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = SurfaceColor),
+                    border = BorderStroke(1.dp, BorderColor),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                ) {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Resume)
-                            .border(BorderStroke(1.dp, BorderColor), RoundedCornerShape(12.dp))
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        contentAlignment = Alignment.CenterStart
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        BasicTextField(
-                            value = ratingComment,
-                            onValueChange = { ratingComment = it },
-                            textStyle = LocalTextStyle.current.copy(
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = ActionGreen
-                            ),
-                            singleLine = true,
+                        Row(
                             modifier = Modifier.fillMaxWidth(),
-                            decorationBox = { innerTextField ->
-                                if (ratingComment.isEmpty()) {
-                                    Text(
-                                        text = "Escribe un comentario público opcional...",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Normal,
-                                        color = SecondaryText
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "$counterpartName te calificó",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = PrimaryText
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                (1..5).forEach { idx ->
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_star),
+                                        contentDescription = null,
+                                        tint = if (idx <= counterpartReview.rating) ActionGreen else BorderColor,
+                                        modifier = Modifier.size(16.dp)
                                     )
                                 }
-                                innerTextField()
                             }
-                        )
+                        }
+                        if (!counterpartReview.comment.isNullOrBlank()) {
+                            Text(
+                                text = "«${counterpartReview.comment}»",
+                                fontSize = 12.sp,
+                                color = SecondaryText
+                            )
+                        }
                     }
                 }
             }

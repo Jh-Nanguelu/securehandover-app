@@ -2,28 +2,32 @@ package com.example.securehandover
 
 import android.content.Intent
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
+import androidx.core.view.WindowCompat
+import androidx.fragment.app.FragmentActivity
 import com.example.securehandover.core.navigation.SecureHandoverNavGraph
 import com.example.securehandover.core.ui.theme.SecureHandoverTheme
+import com.example.securehandover.features.auth.data.datasource.AuthLocalDataSource
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.handleDeeplinks
 import javax.inject.Inject
 
 @AndroidEntryPoint
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
 
     @Inject
     lateinit var supabaseClient: SupabaseClient
 
+    @Inject
+    lateinit var authLocalDataSource: AuthLocalDataSource
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        WindowCompat.setDecorFitsSystemWindows(window, false)
 
         processIntent(intent)
 
@@ -33,7 +37,8 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize()
                 ) {
                     SecureHandoverNavGraph(
-                        supabaseClient = supabaseClient
+                        supabaseClient = supabaseClient,
+                        authLocalDataSource = authLocalDataSource
                     )
                 }
             }
@@ -54,7 +59,6 @@ class MainActivity : ComponentActivity() {
             supabaseClient.handleDeeplinks(
                 intent = targetIntent,
                 onSessionSuccess = { _ ->
-                    // Sesión importada con éxito; actualiza sessionStatus en Supabase
                 },
                 onError = { error ->
                     error.printStackTrace()
@@ -63,7 +67,6 @@ class MainActivity : ComponentActivity() {
         } catch (e: Exception) {
             e.printStackTrace()
         } finally {
-            // Se limpia la data para evitar re-canjear el código PKCE si la actividad se recrea
             targetIntent.data = null
         }
     }

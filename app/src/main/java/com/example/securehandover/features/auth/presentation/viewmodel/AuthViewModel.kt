@@ -3,7 +3,9 @@ package com.example.securehandover.features.auth.presentation.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.securehandover.features.auth.data.datasource.AuthLocalDataSource
+import com.example.securehandover.features.auth.data.mapper.toEntity
 import com.example.securehandover.features.auth.data.model.AuthEntity
+import com.example.securehandover.features.auth.data.model.ProfileDto
 import com.example.securehandover.features.auth.domain.repository.AuthRepository
 import com.example.securehandover.features.auth.domain.usecase.LoginUseCase
 import com.example.securehandover.features.auth.domain.usecase.VerifyOtpUseCase
@@ -31,6 +33,12 @@ class AuthViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(AuthUiState())
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
 
+    private val _userProfile = MutableStateFlow<com.example.securehandover.features.auth.data.model.ProfileDto?>(null)
+    val userProfile: StateFlow<com.example.securehandover.features.auth.data.model.ProfileDto?> = _userProfile.asStateFlow()
+
+    private val _identityStatus = MutableStateFlow<Pair<Boolean, String>?>(null)
+    val identityStatus: StateFlow<Pair<Boolean, String>?> = _identityStatus.asStateFlow()
+
     init {
         observeSessionStatus()
     }
@@ -41,12 +49,22 @@ class AuthViewModel @Inject constructor(
                 if (status is SessionStatus.Authenticated) {
                     val user = supabaseClient.auth.currentUserOrNull()
                     if (user != null) {
+                        if (_userProfile.value?.id != user.id) {
+                            _userProfile.value = null
+                            _identityStatus.value = null
+                        }
                         val username = user.userMetadata?.get("username")?.toString()?.replace("\"", "")
                             ?: user.userMetadata?.get("full_name")?.toString()?.replace("\"", "")
                             ?: user.userMetadata?.get("name")?.toString()?.replace("\"", "")
                             ?: user.email?.substringBefore("@")
                             ?: ""
                         authLocalDataSource.saveUser(AuthEntity(user.id, username, user.email.orEmpty()))
+                    }
+                    val session = supabaseClient.auth.currentSessionOrNull()
+                    val token = session?.accessToken
+                    val refresh = session?.refreshToken
+                    if (!token.isNullOrBlank()) {
+                        authLocalDataSource.saveTokens(token, refresh.orEmpty())
                     }
                     _uiState.update { it.copy(isSuccess = true, isGoogleLoading = false) }
                 }
@@ -103,13 +121,11 @@ class AuthViewModel @Inject constructor(
             _uiState.update { it.copy(isLoading = true, isSuccess = false, errorMessage = null) }
 
             loginUseCase(state.email, state.password).fold(
-                onSuccess = {
-                    val user = supabaseClient.auth.currentUserOrNull()
-                    if (user != null) {
-                        val username = user.userMetadata?.get("username")?.toString()?.replace("\"", "").orEmpty()
-                            .ifBlank { state.email.substringBefore("@") }
-                        authLocalDataSource.saveUser(AuthEntity(user.id, username, state.email))
-                    }
+                onSuccess = { user ->
+                    authLocalDataSource.saveUser(user.toEntity())
+                    _userProfile.value = null
+                    _identityStatus.value = null
+                    loadProfile()
                     _uiState.update {
                         it.copy(
                             isLoading = false,
@@ -196,13 +212,10 @@ class AuthViewModel @Inject constructor(
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
 
             verifyOtpUseCase(email, otpCode)
-                .onSuccess {
-                    val user = supabaseClient.auth.currentUserOrNull()
-                    if (user != null) {
-                        val username = user.userMetadata?.get("username")?.toString()?.replace("\"", "").orEmpty()
-                            .ifBlank { email.substringBefore("@") }
-                        authLocalDataSource.saveUser(AuthEntity(user.id, username, email))
-                    }
+                .onSuccess { authDto ->
+                    val username = authDto.username.orEmpty().ifBlank { email.substringBefore("@") }
+                    authLocalDataSource.saveUser(AuthEntity(authDto.id, username, email))
+                    loadProfile()
                     _uiState.update {
                         it.copy(
                             isLoading = false,
@@ -241,7 +254,64 @@ class AuthViewModel @Inject constructor(
         }
     }
 
+    fun loadProfile() {
+        viewModelScope.launch {
+            val user = authLocalDataSource.getUser()
+            if (user != null && _userProfile.value == null) {
+                _userProfile.value = ProfileDto(
+                    id = user.id,
+                    email = user.email,
+                    username = user.username.ifBlank { user.email.substringBefore("@") }
+                )
+            }
+            authRepository.getProfile(user?.id.orEmpty(), user?.email.orEmpty())
+                .onSuccess { profile ->
+                    if (profile != null) {
+                        _userProfile.value = profile
+                    }
+                    loadIdentityStatus()
+                }
+        }
+    }
+
+    fun loadIdentityStatus() {
+        viewModelScope.launch {
+            authRepository.getIdentityStatus()
+                .onSuccess { _identityStatus.value = it }
+                .onFailure { _identityStatus.value = null }
+        }
+    }
+
+    fun refreshIdentityStatus(onResult: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            authRepository.getIdentityStatus()
+                .onSuccess {
+                    _identityStatus.value = it
+                    onResult(it.first)
+                }
+                .onFailure { onResult(false) }
+        }
+    }
+
+    fun updateProfile(username: String, phone: String = "", locationZone: String = "", onComplete: () -> Unit = {}) {
+        viewModelScope.launch {
+            authRepository.updateProfile(username, phone, locationZone)
+                .onSuccess {
+                    loadProfile()
+                    onComplete()
+                }
+                .onFailure {
+                    onComplete()
+                }
+        }
+    }
+
     suspend fun getDisplayName(): String {
+        val profileName = _userProfile.value?.displayName
+        if (!profileName.isNullOrBlank()) {
+            return profileName
+        }
+
         val localUser = authLocalDataSource.getUser()
         if (!localUser?.username.isNullOrBlank()) {
             return localUser.username
@@ -264,6 +334,7 @@ class AuthViewModel @Inject constructor(
                 e.printStackTrace()
             }
             _uiState.value = AuthUiState()
+            _userProfile.value = null
             onSignedOut()
         }
     }

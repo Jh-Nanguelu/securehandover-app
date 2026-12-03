@@ -17,50 +17,35 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.securehandover.R
 import com.example.securehandover.core.components.badges.AppStatusTag
+import com.example.securehandover.core.components.buttons.AppButton
 import com.example.securehandover.core.components.headers.ScreenHeaderIndicator
-import com.example.securehandover.core.components.navigation.AppNavigationBar
-import com.example.securehandover.core.components.navigation.BottomNavItem
 import com.example.securehandover.core.components.scaffold.AppScaffold
 import com.example.securehandover.core.ui.theme.*
 
 @Composable
 fun IdentitySecurityScreen(
-    onBackClick: () -> Unit = {},
-    onNavigateToRoute: (String) -> Unit = {}
+    isVerified: Boolean = false,
+    verificationStatus: String = "unsubmitted",
+    onVerifyIdentityClick: () -> Unit = {},
+    onBackClick: () -> Unit = {}
 ) {
-    val navItems = listOf(
-        BottomNavItem(
-            route = "explorar",
-            label = "Explorar",
-            selectedIcon = painterResource(id = R.drawable.ic_compass)
-        ),
-        BottomNavItem(
-            route = "traspasos",
-            label = "Traspasos",
-            selectedIcon = painterResource(id = R.drawable.ic_handshake)
-        ),
-        BottomNavItem(
-            route = "publicar",
-            label = "Publicar",
-            selectedIcon = painterResource(id = R.drawable.ic_plus_circle)
-        ),
-        BottomNavItem(
-            route = "perfil",
-            label = "Perfil",
-            selectedIcon = painterResource(id = R.drawable.ic_user_round)
-        )
-    )
+    val statusLabel = when {
+        isVerified -> "Identidad verificada"
+        verificationStatus == "in_review" -> "Solicitud en revisión"
+        verificationStatus == "rejected" -> "Verificación rechazada"
+        else -> "Identidad sin verificar"
+    }
+
+    val statusDescription = when {
+        isVerified -> "Tu identidad fue validada."
+        verificationStatus == "in_review" -> "El backend recibió tu solicitud y está pendiente de revisión."
+        verificationStatus == "rejected" -> "La solicitud fue rechazada. Puedes volver a iniciar la verificación."
+        else -> "Completa la verificación de INE y selfie para continuar."
+    }
 
     AppScaffold(
         showBackButton = true,
-        onBackClick = onBackClick,
-        bottomBar = {
-            AppNavigationBar(
-                items = navItems,
-                currentRoute = "perfil",
-                onNavigate = onNavigateToRoute
-            )
-        }
+        onBackClick = onBackClick
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -70,13 +55,11 @@ fun IdentitySecurityScreen(
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            // Header Indicator
             ScreenHeaderIndicator(
                 stepTitle = "PERFIL / SEGURIDAD",
                 showRoleBadge = false
             )
 
-            // Title & Subtitle
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = "Identidad y seguridad",
@@ -95,7 +78,6 @@ fun IdentitySecurityScreen(
                 )
             }
 
-            // Identity Verified Status Card
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
@@ -117,22 +99,24 @@ fun IdentitySecurityScreen(
                     )
 
                     AppStatusTag(
-                        text = "Identidad verificada",
-                        iconPainter = painterResource(id = R.drawable.ic_badge_check),
-                        containerColor = ExitColor,
-                        contentColor = ActionGreen,
+                        text = statusLabel,
+                        iconPainter = painterResource(
+                            id = if (isVerified) R.drawable.ic_badge_check else R.drawable.ic_lock_keyhole
+                        ),
+                        containerColor = if (isVerified) ExitColor else Resume,
+                        contentColor = if (isVerified) ActionGreen else SecondaryText,
                         cornerRadius = 8.dp
                     )
 
                     Text(
-                        text = "Diego M.",
+                        text = statusLabel,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         color = PrimaryText
                     )
 
                     Text(
-                        text = "Documento y prueba de vida validados.",
+                        text = statusDescription,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Normal,
                         color = SecondaryText
@@ -140,7 +124,18 @@ fun IdentitySecurityScreen(
                 }
             }
 
-            // Private Documents Box
+            if (!isVerified && verificationStatus != "in_review") {
+                AppButton(
+                    text = "Iniciar verificación de identidad",
+                    onClick = onVerifyIdentityClick,
+                    iconPainter = painterResource(id = R.drawable.ic_arrow_rigth),
+                    containerColor = ActionGreen,
+                    contentColor = SurfaceColor,
+                    cornerRadius = 14.dp,
+                    height = 50.dp
+                )
+            }
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -166,7 +161,6 @@ fun IdentitySecurityScreen(
                 }
             }
 
-            // Note Text
             Text(
                 text = "En cada entrega se vuelve a solicitar la validación necesaria para completar el protocolo seguro.",
                 fontSize = 12.sp,
@@ -175,7 +169,6 @@ fun IdentitySecurityScreen(
                 lineHeight = 16.sp
             )
 
-            // Return to Profile Button
             OutlinedButton(
                 onClick = onBackClick,
                 modifier = Modifier

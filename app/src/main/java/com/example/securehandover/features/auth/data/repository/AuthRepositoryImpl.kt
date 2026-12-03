@@ -18,7 +18,7 @@ class AuthRepositoryImpl @Inject constructor(
         return try {
             val dto = remoteDataSource.signIn(email,password)
             val user = dto.toDomain()
-            localDataSource.saveUser(user.toEntity())
+            if (user.id.isNotBlank()) localDataSource.saveUser(user.toEntity())
             Result.success(user)
         } catch (e: Exception){
             Result.failure(e)
@@ -37,7 +37,10 @@ class AuthRepositoryImpl @Inject constructor(
     }
 
     override suspend fun verifyOtp(email: String, code: String): AuthDto {
-        return remoteDataSource.verifyOtp(email, code)
+        val dto = remoteDataSource.verifyOtp(email, code)
+        val user = dto.toDomain()
+        localDataSource.saveUser(user.toEntity())
+        return dto
     }
 
     override suspend fun signInWithGoogle(): Result<Unit> {
@@ -59,7 +62,6 @@ class AuthRepositoryImpl @Inject constructor(
             Result.success(user)
         } catch (e: Exception) {
             Result.failure(e)
-
         }
     }
 
@@ -70,5 +72,37 @@ class AuthRepositoryImpl @Inject constructor(
 
     override suspend fun getCurrentUser(): AuthDto? {
         return remoteDataSource.getCurrentUserOrNull()
+    }
+
+    override suspend fun getProfile(userId: String, email: String): Result<com.example.securehandover.features.auth.data.model.ProfileDto?> {
+        return try {
+            val profile = remoteDataSource.getProfile(userId, email)
+            Result.success(profile)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun getIdentityStatus(): Result<Pair<Boolean, String>> {
+        return try {
+            Result.success(remoteDataSource.getIdentityStatus())
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun updateProfile(username: String, phone: String, locationZone: String): Result<Unit> {
+        return try {
+            val user = localDataSource.getUser()
+            val userId = user?.id.orEmpty()
+            val email = user?.email.orEmpty()
+            remoteDataSource.upsertProfile(userId, email, username, phone, locationZone)
+            if (username.isNotBlank() && user != null) {
+                localDataSource.saveUser(user.copy(username = username))
+            }
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
     }
 }
